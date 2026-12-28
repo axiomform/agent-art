@@ -2,7 +2,7 @@
 param([string] $BlenderPath)
 
 $ErrorActionPreference = 'Stop'
-$aa = Join-Path $PSScriptRoot '../scripts/agentart.ps1'
+$aa = Join-Path $PSScriptRoot '../scripts/agent-art.ps1'
 $temp = Join-Path ([IO.Path]::GetTempPath()) "AgentArt-Viewer-$([guid]::NewGuid().ToString('N'))"
 $processes = [Collections.Generic.List[Diagnostics.Process]]::new()
 

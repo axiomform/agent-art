@@ -38,7 +38,7 @@ function unavailable(error: unknown) {
 
 function updateNotice() {
   const state = session?.status
-  const message = offline ? '暂时无法同步会话，正在重试。若链接已失效，请重新运行 agentart view。'
+  const message = offline ? '暂时无法同步会话，正在重试。若链接已失效，请重新运行 agent-art view。'
     : loading && displayed ? '正在载入版本…'
     : failed || (state === 'failed' ? '上次构建失败，仍显示已发布的版本。'
       : state === 'running' ? '正在构建新版本…' : '')

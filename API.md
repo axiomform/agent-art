@@ -1,6 +1,6 @@
-# AgentArt API
+# agent-art API
 
-Run a Python entry point with the [Blender launcher](DEVELOPMENT.md).
+Run a Python entry point with the [Blender launcher](DEVELOPMENT.md#run-a-recipe).
 It adds the engine source and the entry point's directory to the import
 path, passes the script arguments through `sys.argv` and starts with an
 empty scene. The [test recipes](tests/build.py) build and export a static

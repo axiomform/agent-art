@@ -3,7 +3,7 @@ param($Options)
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/runtime.ps1"
-$cli = Join-Path $PSScriptRoot 'agentart.ps1'
+$cli = Join-Path $PSScriptRoot 'agent-art.ps1'
 $repo = Split-Path -Parent $PSScriptRoot
 $caps = [ordered]@{ inspection = $false; rendering = $false; glb = $false; sessions = $false }
 $result = [ordered]@{
@@ -13,7 +13,7 @@ $result = [ordered]@{
         version = '2.0.0-dev'
         repository = $repo
         entry = $cli
-        skill = Join-Path $repo '.agents/skills/agentart/SKILL.md'
+        skill = Join-Path $repo '.agents/skills/agent-art/SKILL.md'
     }
     powershell = $PSVersionTable.PSVersion.ToString()
     blender = [ordered]@{ required = "$AgentArtBlenderVersion LTS"; available = $false; version = $null }
@@ -69,7 +69,7 @@ try {
 if ($Options.Json) {
     ConvertTo-Json -InputObject $result -Depth 6 -Compress
 } else {
-    "AgentArt $($result.agentart.version)  $repo  $($result.agentart.commit)"
+    "agent-art $($result.agentart.version)  $repo  $($result.agentart.commit)"
     "PowerShell $($result.powershell)"
     "Blender $($result.blender.required)  $($result.blender.path)  $($result.blender.source)"
     if ($result.ok) { 'Verified inspection, rendering, GLB and session storage.' }

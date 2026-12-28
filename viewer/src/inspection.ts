@@ -11,7 +11,7 @@ export function describe(models: { meta: ModelInfo, path: string }[], session?: 
   const compare = models.length === 2
   const last = models.at(-1)!.meta
   const name = last.name
-  document.title = name + ' · AgentArt'
+  document.title = name + ' · agent-art'
   element('name').textContent = element('name').title = name
   element('revision').hidden = !last.revision
   element('revision').textContent = models.map(m => 'R' + m.meta.revision).join(' / ')

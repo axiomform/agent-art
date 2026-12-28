@@ -2,7 +2,7 @@
 param([string] $BlenderPath)
 
 $ErrorActionPreference = 'Stop'
-$command = (Resolve-Path "$PSScriptRoot/../scripts/agentart.ps1").Path
+$command = (Resolve-Path "$PSScriptRoot/../scripts/agent-art.ps1").Path
 $root = Join-Path ([IO.Path]::GetTempPath()) "AgentArt 测试 $([guid]::NewGuid().ToString('N'))"
 
 function Invoke-TestSession {

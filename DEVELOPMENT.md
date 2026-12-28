@@ -1,30 +1,30 @@
-# AgentArt development
+# agent-art development
 
 ## Set up a checkout
 
 Use PowerShell 7. Run [setup](scripts/setup.ps1) in a trusted checkout to
-prepare Blender and install a user command and the [AgentArt skill](.agents/skills/agentart/SKILL.md).
+prepare Blender and install a user command and the [agent-art skill](.agents/skills/agent-art/SKILL.md).
 On Windows it adds
 `~/.local/bin` to the user PATH only when needed. Start a fresh terminal
-after a PATH change. The launcher in `~/.local/bin/agentart.ps1` points at
+after a PATH change. The launcher in `~/.local/bin/agent-art.ps1` points at
 this checkout. Keep it in place. Use `-Local` for a project pin to leave
 the user command, skill and PATH alone. A custom `-BinDirectory` puts the script
 in a directory you manage on PATH. Setup refuses to replace a conflicting
 launcher. To detach, remove only the generated launcher after inspecting
 its target. The bin directory may contain unrelated tools.
 
-Setup links the skill from this checkout into `$CODEX_HOME/skills/agentart`
-(default `~/.codex/skills/agentart`). The Windows directory junction follows
+Setup links the skill from this checkout into `$CODEX_HOME/skills/agent-art`
+(default `~/.codex/skills/agent-art`). The Windows directory junction follows
 checkout updates. Use `-NoSkill` to install only the command. Setup leaves
 an unrelated skill of the same name untouched. To detach the link, check
 its target and remove the junction itself without recursing. In a fresh
-Codex conversation, try “Use $agentart to build a brass lantern. Review
+Codex conversation, try “Use $agent-art to build a brass lantern. Review
 its four views and save a GLB with the source.”
 
 ```powershell
 ./scripts/setup.ps1
-agentart doctor
-agentart doctor -Json
+agent-art doctor
+agent-art doctor -Json
 ```
 
 To reuse a compatible installation, pass `-BlenderPath <blender.exe>` to
@@ -37,7 +37,7 @@ in place of a project pin.
 
 ```powershell
 ./scripts/setup.ps1 -Local -BlenderPath 'D:/Tools/Blender/blender.exe'
-./scripts/agentart.ps1 doctor -Json
+./scripts/agent-art.ps1 doctor -Json
 ```
 
 [Doctor](scripts/doctor.ps1) checks the pinned executable, builds the small
@@ -45,6 +45,17 @@ session template at 128 pixels per view and verifies the stored snapshot
 in a disposable directory. It never downloads tools. Read `ok`, `agentart`,
 `blender` and `capabilities` in JSON mode. On failure the exit code is
 nonzero and `code` and `error` describe the failure.
+
+### Update an existing installation
+
+If you used the old `agentart` command, run `./scripts/setup.ps1` from the
+renamed checkout and verify it with `agent-art doctor`. Change scripted calls
+to `agent-art` or [`scripts/agent-art.ps1`](scripts/agent-art.ps1) and use
+`$agent-art` in Codex. Setup leaves old entries alone. Check their targets
+before retiring the old launcher and skill link.
+
+Keep `agentart` in [Python imports](API.md#build-a-mesh), the doctor JSON
+and saved revision metadata. Existing sessions use the same storage paths.
 
 ## Verify the engine
 
@@ -87,7 +98,7 @@ variants and a courtyard overview. They also run the host generator with
 `--check` for all 13 targets. No host is needed for the default suite.
 
 ```powershell
-pwsh -File scripts/verify.ps1 -AgentMMORoot ../AgentMMO
+pwsh -File scripts/verify.ps1 -AgentMMORoot ../magic-world
 ```
 
 ## Try the modelling examples
@@ -96,10 +107,10 @@ Each standalone recipe returns one mesh. Run these from the checkout to
 write four views, a contact sheet, a diagnostic report and a textured GLB.
 
 ```powershell
-./scripts/agentart.ps1 preview examples/arcane_lantern.py -Size 896 -Glb -OutputDirectory Build/Examples/Lantern
-./scripts/agentart.ps1 preview examples/watchtower.py -Size 896 -Glb -OutputDirectory Build/Examples/Watchtower
-./scripts/agentart.ps1 preview examples/clockwork_beetle.py -Size 896 -Glb -OutputDirectory Build/Examples/Beetle
-./scripts/agentart.ps1 preview examples/luminous_plume.py -Size 512 -Glb -OutputDirectory Build/Examples/LuminousPlume
+./scripts/agent-art.ps1 preview examples/arcane_lantern.py -Size 896 -Glb -OutputDirectory Build/Examples/Lantern
+./scripts/agent-art.ps1 preview examples/watchtower.py -Size 896 -Glb -OutputDirectory Build/Examples/Watchtower
+./scripts/agent-art.ps1 preview examples/clockwork_beetle.py -Size 896 -Glb -OutputDirectory Build/Examples/Beetle
+./scripts/agent-art.ps1 preview examples/luminous_plume.py -Size 512 -Glb -OutputDirectory Build/Examples/LuminousPlume
 ./scripts/blender.ps1 -Script examples/luminous_plume.py -ScriptArgs Build/Examples/LuminousPlume
 ```
 
@@ -123,15 +134,15 @@ and the difference between an open end and a closed path.
 
 ## View a finished model
 
-The [AgentArt skill](.agents/skills/agentart/SKILL.md) opens the finished
+The [agent-art skill](.agents/skills/agent-art/SKILL.md) opens the finished
 model in the Codex in-app browser after reviewing the Blender images.
 In a terminal, run `view` and open the URL it prints in a WebGL 2 browser.
 The original build, export and preview commands stay non-interactive.
 
 ```powershell
-./scripts/agentart.ps1 preview examples/arcane_lantern.py -Glb -OutputDirectory Build/Examples/Lantern
-./scripts/agentart.ps1 view Build/Examples/Lantern
-./scripts/agentart.ps1 view Build/Examples/Lantern/Model.glb
+./scripts/agent-art.ps1 preview examples/arcane_lantern.py -Glb -OutputDirectory Build/Examples/Lantern
+./scripts/agent-art.ps1 view Build/Examples/Lantern
+./scripts/agent-art.ps1 view Build/Examples/Lantern/Model.glb
 ```
 
 ### Follow a working session
@@ -140,11 +151,11 @@ Start the viewer once after the first successful build. Open the URL in
 the Codex browser and keep that tab while editing `$s/model.py`.
 
 ```powershell
-$viewer = & ./scripts/agentart.ps1 view $s -Json | ConvertFrom-Json
+$viewer = & ./scripts/agent-art.ps1 view $s -Json | ConvertFrom-Json
 if ($LASTEXITCODE -or !$viewer.ok) { throw $viewer.error }
 $viewer.url
 # After editing the recipe, publish another revision in the same workspace.
-./scripts/agentart.ps1 session build $s -Message 'Adjust proportions'
+./scripts/agent-art.ps1 session build $s -Message 'Adjust proportions'
 ```
 
 - **实时** follows the atomically published `current` revision, including
@@ -166,14 +177,14 @@ $viewer.url
   when session storage is enabled. Press **F** to reframe both models.
   **挂点** toggles mesh attachment labels. **详情** includes warnings.
   **四视图** opens the Blender sheet for each selected version.
-- Use `agentart view $s -Revision 1` to serve only one pinned snapshot.
+- Use `agent-art view $s -Revision 1` to serve only one pinned snapshot.
   Export directories and standalone GLBs are also static snapshots.
   A build directory needs a successful v2 report declaring `Model.glb`.
   A standalone, self-contained GLB can be viewed without a report.
 - Drag to orbit, right-drag to pan and scroll to zoom. Press **F** to fit
   the current angle. The standard views follow the recipe axes. Choose
   materials, clay or wireframe and change the light or background. The
-  footer lists triangles and width × height × depth. Rigged AgentArt
+  footer lists triangles and width × height × depth. Rigged agent-art
   exports are static. Use **四视图** to check the original Blender sheet
   when present. Browser lighting can differ from Blender or the game.
 - The [viewer process](scripts/viewer/server.ps1) serves the UI, summary,
@@ -225,7 +236,7 @@ first guard and the second color. Run it from the repository root using a
 fresh save destination.
 
 ```powershell
-$aa = './scripts/agentart.ps1'
+$aa = './scripts/agent-art.ps1'
 $new = & $aa session new CrystalSword -Root ./Build/Sessions -Brief 'Keep the slim blade' `
     -Recipe ./tests/crystal_sword.py -Entry sword -Json | ConvertFrom-Json
 $s = $new.session_path
@@ -249,14 +260,14 @@ the handle. `LightOrigin` marks the crystal center for a host light. The
 static GLB contains emissive surfaces. Run from the checkout after setup.
 
 ```powershell
-$piece = agentart session new Tidekeeper -Root ./Build/Sessions -Recipe ./examples/arcane_lantern.py -Json | ConvertFrom-Json
+$piece = agent-art session new Tidekeeper -Root ./Build/Sessions -Recipe ./examples/arcane_lantern.py -Json | ConvertFrom-Json
 if (!$piece.ok) { throw $piece.error }
 $s = $piece.session_path
-agentart session build $s -Size 896 -Message 'Blue crystal'
+agent-art session build $s -Size 896 -Message 'Blue crystal'
 $recipe = [IO.File]::ReadAllText($piece.source)
 [IO.File]::WriteAllText($piece.source, $recipe.Replace('WARM = False', 'WARM = True'))
-agentart session build $s -Message 'Amber crystal'
-agentart session compare $s 1 2
+agent-art session build $s -Message 'Amber crystal'
+agent-art session compare $s 1 2
 ```
 
 The recipe switch updates both base color and emission. The `-Variant`
@@ -330,7 +341,7 @@ artifacts. `origin` identifies the original session and revision. Other
 versions, the live draft and build logs stay in the source workspace.
 
 ```powershell
-$art = (Resolve-Path ../AgentMMO/Client/Art).Path
+$art = (Resolve-Path ../magic-world/Client/Art).Path
 $staff = & $aa session new Staff -ImportRoot $art -Recipe "$art/assets/player_equipment.py" `
     -Entry staff -Json | ConvertFrom-Json
 & $aa session build $staff.session_path
@@ -367,7 +378,7 @@ Comparisons are disposable and can be regenerated under `comparisons/`.
 
 ## Inspect, export or preview a recipe
 
-Use the [command script](scripts/agentart.ps1) to run a trusted Python
+Use the [command script](scripts/agent-art.ps1) to run a trusted Python
 recipe in background Blender. The default entry is a zero-argument
 `build()` returning a [Model](API.md#inspect-a-model). Select another
 function with `-Entry`. The [loader](src/agentart/recipe.py) runs the
@@ -375,12 +386,12 @@ recipe as a module, so put publication code behind an
 `if __name__ == "__main__":` guard.
 
 ```powershell
-./scripts/agentart.ps1 inspect tests/build.py -Entry hinge
-./scripts/agentart.ps1 export tests/build.py -Entry post -Format glb
-./scripts/agentart.ps1 preview tests/build.py -Entry post -Glb
-./scripts/agentart.ps1 preview tests/build.py -Entry arm
-./scripts/agentart.ps1 preview tests/test_rendering.py -OutputDirectory Build/Color
-./scripts/agentart.ps1 preview tests/test_rendering.py -OutputDirectory Build/Clay `
+./scripts/agent-art.ps1 inspect tests/build.py -Entry hinge
+./scripts/agent-art.ps1 export tests/build.py -Entry post -Format glb
+./scripts/agent-art.ps1 preview tests/build.py -Entry post -Glb
+./scripts/agent-art.ps1 preview tests/build.py -Entry arm
+./scripts/agent-art.ps1 preview tests/test_rendering.py -OutputDirectory Build/Color
+./scripts/agent-art.ps1 preview tests/test_rendering.py -OutputDirectory Build/Clay `
     -Clay -FrameFrom Build/Color/Report.json
 ```
 
@@ -416,18 +427,18 @@ images or GLB. Older files may remain when requesting fewer outputs.
 | `-ImportRoot <directory>` | Add the host's Python import root after the recipe directory. |
 | `-BlenderPath <executable>` | Use an existing installation of the pinned version. |
 
-For example, given a sibling AgentMMO checkout, preview the staff
+For example, given a sibling checkout at `../magic-world`, preview the staff
 directly from the recipe without running the game's generator or Unity.
 
 ```powershell
-$art = (Resolve-Path ../AgentMMO/Client/Art).Path
-./scripts/agentart.ps1 preview "$art/assets/player_equipment.py" -Entry staff -Glb `
+$art = (Resolve-Path ../magic-world/Client/Art).Path
+./scripts/agent-art.ps1 preview "$art/assets/player_equipment.py" -Entry staff -Glb `
     -ImportRoot $art -BlenderPath (& "$art/blender.ps1")
 ```
 
 For builders that need project data, use a short wrapper with a
 zero-argument entry. For example, save this in `Build/map.py` and run
-`./scripts/agentart.ps1 preview Build/map.py -ImportRoot $art -Layout overview`
+`./scripts/agent-art.ps1 preview Build/map.py -ImportRoot $art -Layout overview`
 with the local Blender installation.
 
 ```python

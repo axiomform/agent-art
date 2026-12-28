@@ -22,12 +22,12 @@ try {
     $bin = Join-Path $temp 'Test Bin'
     $cwd = [IO.Directory]::CreateDirectory("$temp/empty").FullName
     $env:CODEX_HOME = Join-Path $temp 'Test Codex'
-    $skill = Join-Path $env:CODEX_HOME 'skills/agentart'
+    $skill = Join-Path $env:CODEX_HOME 'skills/agent-art'
     Copy-Item -LiteralPath "$engine/scripts","$engine/src","$engine/.agents" -Destination $repo -Recurse
     $viewer = [IO.Directory]::CreateDirectory("$repo/viewer").FullName
     Copy-Item -LiteralPath "$engine/viewer/index.html","$engine/viewer/style.css","$engine/viewer/dist" -Destination $viewer -Recurse
     $setup = Join-Path $repo 'scripts/setup.ps1'
-    $cli = Join-Path $repo 'scripts/agentart.ps1'
+    $cli = Join-Path $repo 'scripts/agent-art.ps1'
     $config = Join-Path $repo 'Build/BlenderPath.txt'
     $missing = & $cli doctor -Json | ConvertFrom-Json
     if (!$LASTEXITCODE -or $missing.ok -or $missing.code -ne 'blender_unavailable' -or
@@ -49,25 +49,30 @@ try {
     & $setup -BinDirectory $bin
     & $setup -BinDirectory $bin
     $instructions = Get-Content -LiteralPath "$skill/SKILL.md" -Raw
+    if ($instructions -cnotmatch '(?m)^name: agent-art\r?$' -or
+        [IO.File]::ReadAllText("$skill/agents/openai.yaml") -cnotmatch '\$agent-art\b') {
+        throw 'The installed skill name and invocation must match the CLI.'
+    }
     foreach ($link in [regex]::Matches($instructions, '\]\((references/[^)]+)\)')) {
         if (![IO.File]::Exists((Join-Path $skill $link.Groups[1].Value))) { throw "Broken skill link $link." }
     }
     $env:PATH = "$bin$([IO.Path]::PathSeparator)$oldPath"
     Push-Location -LiteralPath $cwd
     try {
-        $doctor = & pwsh -NoProfile -Command 'agentart doctor -Json' | ConvertFrom-Json
+        $doctor = & pwsh -NoProfile -Command 'agent-art doctor -Json' | ConvertFrom-Json
         if ($LASTEXITCODE -or !$doctor.ok -or $doctor.agentart.repository -ne $repo -or
+            $doctor.agentart.entry -ne $cli -or
             [IO.File]::ReadAllText($doctor.agentart.skill) -cne $instructions -or
             $doctor.blender.source -ne 'configured' -or $doctor.blender.path -ne $exe -or
             !$doctor.capabilities.glb -or !$doctor.capabilities.rendering -or
             !$doctor.capabilities.inspection -or !$doctor.capabilities.sessions) { throw 'Incomplete doctor probe.' }
-        $wrong = agentart doctor -BlenderPath './missing.exe' -Json | ConvertFrom-Json
+        $wrong = agent-art doctor -BlenderPath './missing.exe' -Json | ConvertFrom-Json
         if (!$LASTEXITCODE -or $wrong.ok -or $wrong.blender.source -ne 'explicit') { throw 'Ignored explicit override.' }
-        $status = agentart session status './未知 模型' -Json | ConvertFrom-Json
+        $status = agent-art session status './未知 模型' -Json | ConvertFrom-Json
         if (!$LASTEXITCODE -or $status.code -ne 'not_found') { throw 'Lost session exit code.' }
         $output = Join-Path $temp '模型 GLB'
-        $null = agentart export "$engine/tests/build.py" -Entry post -OutputDirectory $output
-        $preview = agentart view $output -Json | ConvertFrom-Json
+        $null = agent-art export "$engine/tests/build.py" -Entry post -OutputDirectory $output
+        $preview = agent-art view $output -Json | ConvertFrom-Json
         if ($LASTEXITCODE -or !$preview.ok) { throw "Viewer launch failed: $($preview.error)" }
         try {
             $meta = Invoke-RestMethod -Uri "$($preview.url)model.json" -NoProxy -TimeoutSec 5
@@ -75,9 +80,9 @@ try {
         } finally { Stop-Process -Id $preview.process_id }
         if ([IO.Directory]::GetFileSystemEntries($cwd).Length) { throw 'Files leaked into the caller directory.' }
     } finally { Pop-Location }
-    [IO.File]::WriteAllText("$bin/agentart.ps1", '# existing user script')
+    [IO.File]::WriteAllText("$bin/agent-art.ps1", '# existing user script')
     Test-SetupFailure { & $setup -BinDirectory $bin } 'Another launcher'
-    if ([IO.File]::ReadAllText("$bin/agentart.ps1") -ne '# existing user script') { throw 'Overwrote a user file.' }
+    if ([IO.File]::ReadAllText("$bin/agent-art.ps1") -ne '# existing user script') { throw 'Overwrote a user file.' }
     Write-Host 'Verified setup, isolated Blender resolution, doctor, repeated installs and command forwarding.'
 } finally {
     $env:CODEX_HOME = $oldCodexHome

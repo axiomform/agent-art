@@ -1,8 +1,8 @@
 # Environment and failures
 
-- If the command is missing, look for a project pin or trusted AgentArt checkout
-  and use its absolute `scripts/agentart.ps1` path. In a new terminal also check
-  `~/.local/bin/agentart.ps1`. Use the repository's `DEVELOPMENT.md` for setup.
+- If the command is missing, look for a project pin or trusted agent-art checkout
+  and use its absolute `scripts/agent-art.ps1` path. In a new terminal also check
+  `~/.local/bin/agent-art.ps1`. Use the repository's `DEVELOPMENT.md` for setup.
   When only local setup is appropriate, `./scripts/setup.ps1 -Local` prepares
   that checkout. An existing compatible executable can be supplied via
   `-BlenderPath`. Only user setup changes command and skill discovery.

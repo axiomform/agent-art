@@ -9,7 +9,7 @@ export default defineConfig({
     chunkSizeWarningLimit: 900,
   },
   plugins: [{
-    name: 'agentart-distribution',
+    name: 'agent-art-distribution',
     generateBundle(_, bundle) {
       const entry = bundle['viewer.js']
       if (Object.keys(bundle).length !== 1 || entry?.type !== 'chunk') {

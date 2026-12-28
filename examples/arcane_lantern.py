@@ -1,4 +1,4 @@
-"""Tidekeeper, a six-sided celestial lantern. Profiles use mm, AgentArt uses metres."""
+"""Tidekeeper, a six-sided celestial lantern. Profiles use mm, agent-art uses metres."""
 
 from math import cos, sin, tau
 

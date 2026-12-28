@@ -1,14 +1,14 @@
 ---
-name: agentart
-description: Create, render, inspect or revise procedural 3D assets with AgentArt. Use for editable low-poly props, models and environments, interactive GLB previews, project recipes, and continuing or comparing creative sessions (三维建模、模型预览、继续修改作品).
+name: agent-art
+description: Create, render, inspect or revise procedural 3D assets with agent-art. Use for editable low-poly props, models and environments, interactive GLB previews, project recipes, and continuing or comparing creative sessions (三维建模、模型预览、继续修改作品).
 ---
 
-# AgentArt
+# agent-art
 
-Use PowerShell 7. Respect the project's pinned AgentArt script and art conventions
-when working there. In an AgentArt checkout use its `scripts/agentart.ps1`.
-Elsewhere use the installed `agentart` command. For a new build environment try
-`$aa = 'agentart'` or set `$aa` to the absolute script path, then run
+Use PowerShell 7. Respect the project's pinned agent-art script and art conventions
+when working there. In an agent-art checkout use its `scripts/agent-art.ps1`.
+Elsewhere use the installed `agent-art` command. For a new build environment try
+`$aa = 'agent-art'` or set `$aa` to the absolute script path, then run
 `$envInfo = & $aa doctor -Json | ConvertFrom-Json`. Check `ok` and
 `agentart.repository` to locate this engine's `API.md`. See
 [environment and failures](references/troubleshooting.md) if unavailable.

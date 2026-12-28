@@ -1,4 +1,4 @@
-"""Start a recipe in a clean Blender process with the local AgentArt API."""
+"""Start a recipe in a clean Blender process with the local agent-art API."""
 
 from pathlib import Path
 import runpy

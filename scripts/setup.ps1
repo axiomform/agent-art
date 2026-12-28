@@ -1,7 +1,7 @@
 #Requires -Version 7.0
 <#
 .SYNOPSIS
-Prepare this checkout and install the agentart command and Codex skill for the current user.
+Prepare this checkout and install the agent-art command and Codex skill for the current user.
 .EXAMPLE
 ./scripts/setup.ps1 -BlenderPath 'D:/Tools/Blender/blender.exe'
 .EXAMPLE
@@ -17,7 +17,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/runtime.ps1"
-$cli = Join-Path $PSScriptRoot 'agentart.ps1'
+$cli = Join-Path $PSScriptRoot 'agent-art.ps1'
 if ($Local -and $BinDirectory) { throw 'Use -Local or -BinDirectory.' }
 
 # Bind the command to one checkout, even when invoked from a different project.
@@ -28,10 +28,10 @@ if (!$Local) {
     } else {
         Join-Path $HOME '.local/bin'
     }
-    $shim = Join-Path $bin 'agentart.ps1'
+    $shim = Join-Path $bin 'agent-art.ps1'
     $wrapper = @"
 #Requires -Version 7.0
-# AgentArt user launcher
+# agent-art user launcher
 `$ErrorActionPreference = 'Stop'
 & '$($cli.Replace("'", "''"))' @args
 exit `$LASTEXITCODE
@@ -42,14 +42,14 @@ exit `$LASTEXITCODE
         }
     }
     if (!$BinDirectory) {
-        $other = Get-Command agentart -ErrorAction Ignore
-        if ($other -and $other.Source -ne $shim) { throw "Another agentart command is active at '$($other.Source)'. Use -Local." }
+        $other = Get-Command agent-art -ErrorAction Ignore
+        if ($other -and $other.Source -ne $shim) { throw "Another agent-art command is active at '$($other.Source)'. Use -Local." }
     }
     if (!$NoSkill) {
         $codexHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' }
-        $skill = Join-Path $codexHome 'skills/agentart'
-        $source = [IO.Path]::GetFullPath("$PSScriptRoot/../.agents/skills/agentart")
-        if (![IO.File]::Exists("$source/SKILL.md")) { throw "Missing AgentArt skill in '$source'." }
+        $skill = Join-Path $codexHome 'skills/agent-art'
+        $source = [IO.Path]::GetFullPath("$PSScriptRoot/../.agents/skills/agent-art")
+        if (![IO.File]::Exists("$source/SKILL.md")) { throw "Missing agent-art skill in '$source'." }
         $existing = Get-Item -LiteralPath $skill -Force -ErrorAction Ignore
         if ($existing -and (!$existing.LinkType -or $existing.Target -ne $source)) {
             throw "Another skill exists at '$skill'. Use -NoSkill to leave it alone."
@@ -95,5 +95,5 @@ if (!$NoSkill) {
         $type = if ($IsWindows) { 'Junction' } else { 'SymbolicLink' }
         [void](New-Item -ItemType $type -Path $skill -Target $source)
     }
-    Write-Host "Linked the AgentArt skill at '$skill'."
+    Write-Host "Linked the agent-art skill at '$skill'."
 }

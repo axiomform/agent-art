@@ -3,21 +3,21 @@
 .SYNOPSIS
 Manage creative sessions, build recipes or view a finished model.
 .EXAMPLE
-./scripts/agentart.ps1 doctor -Json
+./scripts/agent-art.ps1 doctor -Json
 .EXAMPLE
-./scripts/agentart.ps1 session new CrystalSword -Brief 'A blue crystal sword' -Json
+./scripts/agent-art.ps1 session new CrystalSword -Brief 'A blue crystal sword' -Json
 .EXAMPLE
-./scripts/agentart.ps1 inspect ./tests/build.py -Entry post
+./scripts/agent-art.ps1 inspect ./tests/build.py -Entry post
 .EXAMPLE
-./scripts/agentart.ps1 export ./tests/build.py -Entry post -Format glb
+./scripts/agent-art.ps1 export ./tests/build.py -Entry post -Format glb
 .EXAMPLE
-./scripts/agentart.ps1 preview ./tests/build.py -Entry hinge -Glb -OutputDirectory ./Build/Hinge
+./scripts/agent-art.ps1 preview ./tests/build.py -Entry hinge -Glb -OutputDirectory ./Build/Hinge
 .EXAMPLE
-./scripts/agentart.ps1 view ./Build/Hinge -Json
+./scripts/agent-art.ps1 view ./Build/Hinge -Json
 .EXAMPLE
-./scripts/agentart.ps1 view $sessionPath -Json
+./scripts/agent-art.ps1 view $sessionPath -Json
 .EXAMPLE
-./scripts/agentart.ps1 view $sessionPath -Revision 1 -Json
+./scripts/agent-art.ps1 view $sessionPath -Revision 1 -Json
 #>
 [CmdletBinding()]
 param(

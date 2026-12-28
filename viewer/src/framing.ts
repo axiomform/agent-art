@@ -1,7 +1,7 @@
 import { Box3, Matrix4, Mesh, Object3D, Vector3 } from 'three'
 
 // The glTF export reflects recipe Z. The top view looks down with -Z up
-// the screen, just like AgentArt's Blender plan (recipe +Z points up).
+// the screen, matching the Blender top view (recipe +Z points up).
 export const directions = {
   free: new Vector3(0.7, 0.46, -1),
   front: new Vector3(0, 0, -1),

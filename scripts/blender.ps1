@@ -56,7 +56,7 @@ if ($PSCmdlet.ParameterSetName -eq 'Run') {
     $bootstrap = Join-Path $PSScriptRoot 'run.py'
     & $blender --background --quiet --factory-startup --python-exit-code 1 --python $bootstrap -- $entry @ScriptArgs
     if ($LASTEXITCODE -ne 0) {
-        throw "AgentArt failed for '$entry' with arguments '$ScriptArgs' (exit code $LASTEXITCODE)."
+        throw "agent-art failed for '$entry' with arguments '$ScriptArgs' (exit code $LASTEXITCODE)."
     }
 }
 else {

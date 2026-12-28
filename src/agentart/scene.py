@@ -61,7 +61,7 @@ def model_scene(mesh, model, *, variant=None, clay=False, glb=False):
         return block
 
     try:
-        scene = new(bpy.data.scenes, "AgentArt Preview")
+        scene = new(bpy.data.scenes, "agent-art Preview")
         data = new(bpy.data.meshes, "Model")
         mesh.to_mesh(data)
         data.materials.append(_material(new, model, variant, clay, glb))

@@ -43,7 +43,7 @@ foreach ($file in 'Arm.fbx', 'ArmBaseColor.png', 'ArmMetallicSmoothness.png') {
     -ScriptArgs (Join-Path $root 'Examples')
 & $launcher -BlenderPath $BlenderPath -Script (Join-Path $PSScriptRoot '../tests/test_rendering.py') `
     -ScriptArgs (Join-Path $root 'Preview')
-$command = Join-Path $PSScriptRoot 'agentart.ps1'
+$command = Join-Path $PSScriptRoot 'agent-art.ps1'
 $output = Join-Path $root 'Command'
 & $command preview $test -Entry arm -BlenderPath $BlenderPath -OutputDirectory $output -Size 128 -Glb
 $report = Get-Content -LiteralPath (Join-Path $output 'Report.json') -Raw | ConvertFrom-Json

@@ -4,7 +4,7 @@ param([string] $AgentMMORoot, [string] $BlenderPath)
 
 $ErrorActionPreference = 'Stop'
 $art = (Resolve-Path -LiteralPath "$AgentMMORoot/Client/Art").Path
-$command = "$PSScriptRoot/../scripts/agentart.ps1"
+$command = "$PSScriptRoot/../scripts/agent-art.ps1"
 $launcher = "$PSScriptRoot/../scripts/blender.ps1"
 $root = [IO.Directory]::CreateDirectory("$PSScriptRoot/../Build/Verification/Host-$([guid]::NewGuid())").FullName
 
