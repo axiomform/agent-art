@@ -1,4 +1,5 @@
 import { sidebar } from './panel.ts'
+import { capturePanel, download, type CurrentView } from './capture-panel.ts'
 import { resolveCamera, type CameraPreset, type ResolvedCamera, type Triple } from './presets.ts'
 import type { SceneViews } from './views.ts'
 
@@ -8,7 +9,7 @@ const input = (id: string) => element(id) as HTMLInputElement
 const select = (id: string) => element(id) as HTMLSelectElement
 
 export function cameraPanel(views: SceneViews, current: () => CameraPreset,
-  apply: (pose: ResolvedCamera) => void, refresh: () => void) {
+  apply: (pose: ResolvedCamera) => void, refresh: () => void, source: () => CurrentView) {
   const panel = element('camera-panel')
   const toggle = button('camera-toggle')
   const menu = select('preset')
@@ -44,6 +45,7 @@ export function cameraPanel(views: SceneViews, current: () => CameraPreset,
     status.hidden = !text
     status.classList.toggle('warning', warning)
   }
+  const syncCapture = capturePanel(views, source, message)
 
   function fields() {
     const perspective = projection.value === 'perspective'
@@ -75,6 +77,7 @@ export function cameraPanel(views: SceneViews, current: () => CameraPreset,
     button('update-camera').disabled = !temporary
     button('update-camera').title = temporary ? '用当前镜头更新此临时视角' : '仅可更新临时视角'
     button('export-cameras').disabled = menu.options.length < 2
+    syncCapture()
     lock.checked = views.locked
     reference.checked = !!views.reference
     reference.disabled = views.locked
@@ -202,11 +205,7 @@ export function cameraPanel(views: SceneViews, current: () => CameraPreset,
   }
   button('export-cameras').onclick = () => {
     const json = JSON.stringify(views.export(), null, 2)
-    const link = document.createElement('a')
-    link.download = 'cameras.json'
-    link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }))
-    link.click()
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000)
+    download('cameras.json', new Blob([json], { type: 'application/json' }))
   }
   return sync
 }

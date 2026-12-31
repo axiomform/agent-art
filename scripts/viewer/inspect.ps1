@@ -8,20 +8,30 @@ $ErrorActionPreference = 'Stop'
 
 $action = ([string]$Options.Target).ToLowerInvariant()
 try {
-    if ($action -notin 'validate','cameras') {
-        Stop-Session invalid_argument 'Expected scene validate or scene cameras.'
+    $parameters = @{
+        validate = @()
+        cameras = @()
+        capture = 'Camera','AllCameras','Width','Height','Mode','Background','OutputDirectory'
+    }
+    if (!$parameters.ContainsKey($action)) {
+        Stop-Session invalid_argument 'Expected scene validate, cameras or capture.'
     }
     foreach ($key in $Options.Keys) {
-        if ($key -notin 'Command','Target','SessionPath','Json' -and
+        if ($key -notin 'Command','Target','SessionPath','Json' -and $key -notin $parameters[$action] -and
             $key -notin [System.Management.Automation.PSCmdlet]::CommonParameters) {
             Stop-Session invalid_argument "Unexpected argument '$key' for scene $action."
         }
     }
     $path = Get-LocalPath $Options.SessionPath
+    if ($action -eq 'capture') {
+        . "$PSScriptRoot/images.ps1"
+        . "$PSScriptRoot/review.ps1"
+    }
     if (!$path.EndsWith('.scene.json', [StringComparison]::OrdinalIgnoreCase) -or [IO.Directory]::Exists($path)) {
         Stop-Session invalid_argument 'Expected a *.scene.json file.'
     }
     $scene = Read-ViewerScene $path (Get-SceneId $path)
+    if ($action -eq 'capture') { return New-SceneReview $action $Options $scene }
     $doc = $scene.metadata
     $view = $doc.view
     $result = [ordered]@{ ok = $true; command = $action; name = $doc.name; status = $scene.status }

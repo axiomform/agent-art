@@ -24,6 +24,8 @@ Manage creative sessions, build recipes or view a finished model.
 ./scripts/agent-art.ps1 scene cameras ./room.scene.json -Json
 .EXAMPLE
 ./scripts/agent-art.ps1 view ./room.scene.json -Camera entrance
+.EXAMPLE
+./scripts/agent-art.ps1 scene capture ./room.scene.json -AllCameras -OutputDirectory ./Build/Before
 #>
 [CmdletBinding()]
 param(
@@ -55,6 +57,11 @@ param(
     [string] $Message,
     [string] $Revision,
     [string] $Camera,
+    [switch] $AllCameras,
+    [string] $Width,
+    [string] $Height,
+    [string] $Background,
+    [string] $Mode,
     [switch] $Reframe,
     [switch] $DefaultMaterial,
     [switch] $Backup,
@@ -81,6 +88,9 @@ if ($Command -in 'view','scene') {
     if ($Json) { ConvertTo-Json -InputObject $result -Depth 8 -Compress }
     elseif (!$result.ok) { "Error [$($result.code)] $($result.error)" }
     elseif ($Command -eq 'view') { $result.url }
+    elseif ($result.command -eq 'capture') {
+        "$($result.captures.Count) views ($($result.status)) - $($result.contact_sheet)"
+    }
     elseif ($result.command -eq 'cameras') {
         if (!$result.cameras.Count) { 'No named cameras.' }
         foreach ($item in $result.cameras) {
@@ -105,7 +115,8 @@ if ($Command -eq 'session') {
 }
 
 if ($Unexpected) { throw "Unexpected arguments: $Unexpected." }
-foreach ($parameter in 'SessionPath','First','Second','Root','Brief','Message','Revision','Camera','Reframe','DefaultMaterial','Backup','Json') {
+foreach ($parameter in 'SessionPath','First','Second','Root','Brief','Message','Revision','Camera','AllCameras',
+    'Width','Height','Background','Mode','Reframe','DefaultMaterial','Backup','Json') {
     if ($PSBoundParameters.ContainsKey($parameter)) { throw "Unexpected parameter '$parameter' for $Command." }
 }
 if ($Target -and !$Recipe) { $Recipe = $Target }

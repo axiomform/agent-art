@@ -15,7 +15,8 @@ export default defineConfig({
       if (Object.keys(bundle).length !== 1 || entry?.type !== 'chunk') {
         throw new Error('The viewer must be self-contained')
       }
-      const license = readFileSync('node_modules/three/LICENSE', 'utf8').replaceAll('\r\n', '\n')
+      const license = ['three', 'fflate'].map(name =>
+        readFileSync(`node_modules/${name}/LICENSE`, 'utf8').replaceAll('\r\n', '\n')).join('\n')
       const source = gzipSync('/*\n' + license + '*/\n' + entry.code, { level: 9 })
       delete bundle['viewer.js']
       this.emitFile({ type: 'asset', fileName: 'viewer.js.gz', source })

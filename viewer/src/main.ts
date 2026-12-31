@@ -1,4 +1,5 @@
 import { loadAsset } from './assets.ts'
+import { startCapture } from './capture.ts'
 import { describe, scenePanel } from './inspection.ts'
 import { sceneSlot, type SceneDocument, type SceneRow } from './scene.ts'
 import { createStage } from './stage.ts'
@@ -154,8 +155,8 @@ async function watch<T>(sync: (index: T) => void | Promise<void>) {
 
 function startScene(initial: SceneDocument) {
   status.textContent = '正在组装场景…'
-  const slot = sceneSlot((doc, { asset, rows, refresh, fullBounds }) => {
-    const view = { ...doc.view, bounds: fullBounds }
+  const slot = sceneSlot((doc, { asset, rows, refresh, fullBounds, drawOrder }) => {
+    const view = { ...doc.view, bounds: fullBounds, drawOrder }
     show ??= createStage(doc.scene_id, unavailable, view)
     let pick: ((row?: SceneRow) => void) | undefined
     function render() {
@@ -236,4 +237,5 @@ async function start() {
   })
 }
 
-start().catch(unavailable)
+if (location.hash === '#capture' && !status) Object.assign(window, { agentArtCapture: startCapture() })
+else start().catch(unavailable)

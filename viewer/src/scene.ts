@@ -188,7 +188,7 @@ export async function loadScene(doc: SceneDocument, load = loadGlb,
     const fullBounds = new Box3().setFromObject(root)
     const asset = preview('./', meta, root, doc.view.floor ? bounds ?? fullBounds : undefined, disposeTemplates)
     return {
-      asset, rows, fullBounds, templates,
+      asset, rows, fullBounds, templates, drawOrder: sceneDrawOrder(root),
       refresh() {
         asset.setMode('original')
         asset.meta = summarize(doc, root, rows).meta

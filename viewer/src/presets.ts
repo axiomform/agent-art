@@ -1,4 +1,4 @@
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three'
+import { type Box3, MathUtils, PerspectiveCamera, Vector3 } from 'three'
 import { centerProjection, defaultFov, type Projection, type ViewerCamera } from './camera.ts'
 
 export type Triple = [number, number, number]
@@ -101,6 +101,18 @@ export function parsePresets(raw: unknown, settings?: CameraSettings): CameraPre
     ids.add(preset.id)
   }
   return list
+}
+
+// Recompute clipping from the full layout, including hidden nodes. A live
+// replacement and a fresh capture must use the same depth precision.
+export function projectPreset(camera: ViewerCamera, target: Vector3, bounds: Box3, aspect: number) {
+  const span = bounds.getSize(new Vector3()).length()
+  const distance = camera.position.distanceTo(target)
+  camera.near = camera instanceof PerspectiveCamera
+    ? Math.min(span, distance) * .001 : Math.min(span * .01, distance * .1)
+  camera.far = Math.max(span * 8, distance * 2 + span * 2,
+    bounds.getCenter(new Vector3()).distanceTo(camera.position) + span)
+  centerProjection(camera, aspect)
 }
 
 export function applyPreset(camera: ViewerCamera, target: Vector3, preset: ResolvedCamera, aspect: number) {

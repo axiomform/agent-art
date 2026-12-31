@@ -42,6 +42,10 @@ switch between the table, a close-up of the lamp and a floor plan. To
 open the same close-up directly, run
 `./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json -Camera lamp`.
 
+Use **当前截图** for a PNG or **全部截图 · ZIP** for all named views. For
+repeatable before-and-after reviews, [capture the same cameras from the
+CLI](DEVELOPMENT.md#capture-a-scene) before and after editing the layout.
+
 - [Write a scene file](DEVELOPMENT.md#assemble-a-scene)
 - [Set up named cameras and a reference frame](DEVELOPMENT.md#review-a-scene-from-named-cameras)
 - [Choose another example](DEVELOPMENT.md#try-the-modelling-examples)

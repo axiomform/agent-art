@@ -1,6 +1,6 @@
 import {
   Box3, CanvasTexture, DirectionalLight, HemisphereLight, Matrix4, Mesh,
-  MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, PMREMGenerator,
+  MeshBasicMaterial, MeshStandardMaterial, NeutralToneMapping, Object3D, PlaneGeometry, PMREMGenerator,
   Scene, SRGBColorSpace, Vector3, WebGLRenderer, DoubleSide, PCFShadowMap,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
@@ -12,6 +12,15 @@ const lights = {
 }
 export type Lighting = keyof typeof lights
 export type Mode = 'original' | 'clay' | 'wire'
+
+export function studioRenderer(canvas: HTMLCanvasElement) {
+  const context = canvas.getContext('webgl2', { alpha: true, antialias: true })
+  if (!context) throw new Error('当前环境不支持 WebGL 2，请换用支持硬件加速的浏览器。')
+  const renderer = new WebGLRenderer({ canvas, context, alpha: true, antialias: true })
+  renderer.outputColorSpace = SRGBColorSpace
+  renderer.toneMapping = NeutralToneMapping
+  return renderer
+}
 
 export function studioLighting(renderer: WebGLRenderer, scene: Scene, camera: Object3D, bounds?: Box3) {
   // A local room provides reflections for metal without a remote HDR file.

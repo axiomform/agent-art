@@ -293,6 +293,57 @@ active preset preserves the pose and unlocks navigation. For a shared
 view, add the preset to `view.cameras` in the source layout or generator.
 The browser leaves project files unchanged.
 
+### Capture a scene
+
+In **相机**, select a preset or navigate freely, then use **当前截图** to
+download one PNG. **全部截图 · ZIP** renders every preset in order, including
+temporary ones. Save a changed pose as a preset to include it in the batch.
+Both use the current visibility, lighting and display mode. **截图设置**
+lets you change the background or include mount labels. The output excludes
+the UI, axes and selection box. Enable **参考画幅** to choose the exact pixel
+size. With it off, the browser uses the current viewport size in CSS pixels.
+
+For a reproducible review directory, use `scene capture`. This optional
+command uses Node.js 22.14+, Playwright Core and a local WebGL 2 browser
+on Windows. Install dependencies once from the checkout root with
+`npm ci --prefix viewer` (add `--omit=dev` for capture only). The command
+looks for Edge, Chrome and then Playwright's Chromium. Set
+`$env:AGENT_ART_BROWSER` to the full path of a Chromium executable to
+select a specific installation. Interactive exports work with the shipped
+viewer alone.
+
+After building the [dining example](examples/dining/build.ps1), run the
+following from the checkout root. Use new or empty output directories to
+keep earlier reviews intact.
+
+```powershell
+$scene = './Build/Dining/dining.scene.json'
+./scripts/agent-art.ps1 scene capture $scene -Camera lamp -Width 800 -Height 600 -Background transparent -OutputDirectory Build/Lamp
+./scripts/agent-art.ps1 scene capture $scene -AllCameras -OutputDirectory Build/Before -Json
+```
+
+- Choose an exact camera ID or `-AllCameras`. Omitting both selects
+  `view.default_camera` when defined. The command reads the scene file,
+  including its node visibility, independently of any open tab.
+- Supply both `-Width` and `-Height` to override `view.reference_size`.
+  The fallback is 1920 × 1080. Changing the aspect ratio changes horizontal
+  coverage. The vertical lens stays fixed. Each dimension must be 1–8192
+  pixels with at most 16,777,216 pixels total.
+- Choose `-Mode original` (default), `clay` or `wire`. Use `-Background slate`
+  (default), `light`, `black` or `transparent`. As in the viewer, black hides
+  the floor. Set `view.floor` to false for a clean cutout.
+- Capture resolves each asset once and renders the whole set in a single
+  private headless page from those bytes. It does not poll, publish an HTTP
+  endpoint or change the live viewer. A running or failed session build
+  leaves the last committed revision in use. Check `status` in the result.
+
+Open `ContactSheet.png` for an overview. `Capture.json` records the scene
+digest, asset revisions and GLB digests, renderer, viewer build, display
+settings, explicitly hidden nodes and resolved world-space cameras. Use each record's `file` to
+locate the individual PNG. IDs that collide on disk or contain unsafe
+characters get distinct filenames. With `-Json`, the CLI returns the
+manifest and contact sheet paths, output directory and camera records.
+
 ### Follow a working session
 
 Start the viewer once after the first successful build. Open the URL in
@@ -353,7 +404,7 @@ $viewer.url
 The static [HTML](viewer/index.html) and [CSS](viewer/style.css) are served
 directly. After changes to [TypeScript](viewer/src/main.ts) or dependencies,
 rebuild the checked-in `viewer/dist/viewer.js.gz` bundle with Node.js 22.14+
-and open a new viewer URL. The bundle includes Three.js and its MIT license.
+and open a new viewer URL. The bundle includes Three.js, fflate and their MIT licenses.
 
 ```powershell
 Push-Location viewer
@@ -362,6 +413,7 @@ npm test
 npm run build
 Pop-Location
 pwsh -File tests/test_viewer.ps1
+pwsh -File tests/test_capture.ps1
 ```
 
 The Node tests exercise projection, framing, picking, camera persistence,
@@ -369,6 +421,9 @@ history selection, resource reuse and out-of-order loads.
 The [CLI tests](tests/test_viewer.ps1) exercise real builds, live scenes
 with multiple sessions, failures, restores, URL reuse, expiry and HTTP route isolation
 as part of `scripts/verify.ps1`.
+The optional [capture tests](tests/test_capture.ps1) use a generated GLB
+and a real headless browser. Run `pwsh -File scripts/verify.ps1 -Capture`
+to include them in the full suite.
 
 ## Continue a creative session
 

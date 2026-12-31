@@ -170,6 +170,24 @@
           <input type="number" min="1" required id="frame-height" aria-label="参考高度（像素）">
           <button type="submit">设定画幅</button>
         </form>
+        <div class="camera-row">
+          <button id="capture-current" title="下载当前画面的 PNG">当前截图</button>
+          <button id="capture-all" title="打包所有预设的 PNG，包括临时视角">全部截图 · ZIP</button>
+        </div>
+        <details id="capture-settings">
+          <summary>截图设置 · <span id="capture-size"></span></summary>
+          <div class="camera-row">
+            <select id="capture-background" aria-label="截图背景">
+              <option value="">当前背景</option>
+              <option value="slate">灰蓝背景</option>
+              <option value="light">浅色背景</option>
+              <option value="black">黑色背景</option>
+              <option value="transparent">透明背景</option>
+            </select>
+            <label><input type="checkbox" id="capture-mounts">包含挂点</label>
+          </div>
+          <small>使用参考画幅的分辨率。关闭参考画幅时使用当前窗口中的画面尺寸。</small>
+        </details>
         <div id="camera-status" role="status" hidden></div>
       </div>
       <form class="camera-section" id="camera-editor">

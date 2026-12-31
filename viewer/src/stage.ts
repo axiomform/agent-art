@@ -1,20 +1,19 @@
 import {
-  type Box3, MathUtils, NeutralToneMapping, OrthographicCamera, PerspectiveCamera, Scene,
-  SRGBColorSpace, Vector2, Vector3, WebGLRenderer,
+  type Box3, MathUtils, OrthographicCamera, PerspectiveCamera, Scene, Vector2, Vector3,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Asset } from './assets.ts'
 import {
-  applyFrame, centerProjection, changeFov, defaultFov, fitSlopes, matchProjection, project,
+  applyFrame, changeFov, defaultFov, fitSlopes, matchProjection, project,
   referenceFrame, restoreCamera, snapshot,
   type Framing, type Projection, type ViewerCamera,
 } from './camera.ts'
 import { cameraPanel } from './camera-panel.ts'
 import { directions, measure, type View } from './framing.ts'
 import { hasGeometry, pickRow, selectionBox } from './picking.ts'
-import { applyPreset, prepareOrbit, toPreset, type ResolvedCamera } from './presets.ts'
-import { sceneDrawOrder, type SceneDocument, type SceneRow } from './scene.ts'
-import { drawAxes, studioLighting, type Lighting, type Mode } from './studio.ts'
+import { applyPreset, prepareOrbit, projectPreset, toPreset, type ResolvedCamera } from './presets.ts'
+import type { sceneDrawOrder, SceneDocument, SceneRow } from './scene.ts'
+import { drawAxes, studioLighting, studioRenderer, type Lighting, type Mode } from './studio.ts'
 import { SceneViews } from './views.ts'
 
 const element = (id: string) => document.getElementById(id)!
@@ -24,7 +23,7 @@ function pressed(group: string, value: string) {
   }
 }
 
-type SceneView = SceneDocument['view'] & { bounds: Box3 }
+type SceneView = SceneDocument['view'] & { bounds: Box3, drawOrder: ReturnType<typeof sceneDrawOrder> }
 type Layout = SceneView & { rows: SceneRow[], onPick: (row?: SceneRow) => void }
 
 export function createStage(sessionId: string | undefined, unavailable: (reason: Error) => void,
@@ -34,11 +33,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   const tools = element('tools')
   const stage = element('stage')
   const main = document.querySelector('main')!
-  const context = viewport.getContext('webgl2', { alpha: true, antialias: true })
-  if (!context) throw new Error('当前环境不支持 WebGL 2，请换用支持硬件加速的浏览器。')
-  const renderer = new WebGLRenderer({ canvas: viewport, context, alpha: true, antialias: true })
-  renderer.outputColorSpace = SRGBColorSpace
-  renderer.toneMapping = NeutralToneMapping
+  const renderer = studioRenderer(viewport)
   viewport.addEventListener('webglcontextlost', () => unavailable(new Error('图形上下文已丢失，请刷新页面。')))
 
   const scene = new Scene()
@@ -49,7 +44,9 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   const controls = new OrbitControls<ViewerCamera>(camera, viewport)
   const box = sceneView && selectionBox(scene)
   const views = sceneView && new SceneViews(sceneView)
-  const syncPanel = views && cameraPanel(views, currentPreset, usePreset, refreshView)
+  const syncPanel = views && cameraPanel(views, currentPreset, usePreset, refreshView, () => ({
+    camera, asset: assets[0], bounds: layout!.bounds, drawOrder: layout!.drawOrder, lighting: selector.value as Lighting,
+  }))
   let layout: Layout | undefined
   controls.minZoom = .1
   controls.maxZoom = 20
@@ -165,16 +162,16 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     const span = frame.extent.length()
     const distance = controls.getDistance()
     // Focus may select a small prop in a much larger room.
-    const sceneSpan = layout?.bounds.getSize(new Vector3()).length() ?? span
     controls.minDistance = views?.exact ? Math.min(span * .01, distance * .1) : span * .01
     controls.maxDistance = Math.max(span * 30, distance)
-    camera.near = camera === perspective ? Math.min(span, distance) * .001 : span * .01
-    camera.far = Math.max(span * 8, distance * 2 + sceneSpan * 2)
     if (views?.exact) {
-      camera.near = Math.min(camera.near, distance * .1)
-      camera.far = Math.max(camera.far, layout!.bounds.getCenter(direction).distanceTo(camera.position) + sceneSpan)
-      centerProjection(camera, pane[0] / pane[1])
-    } else project(camera, frame.extent, ...pane)
+      projectPreset(camera, controls.target, layout!.bounds, pane[0] / pane[1])
+    } else {
+      const sceneSpan = layout?.bounds.getSize(new Vector3()).length() ?? span
+      camera.near = camera === perspective ? Math.min(span, distance) * .001 : span * .01
+      camera.far = Math.max(span * 8, distance * 2 + sceneSpan * 2)
+      project(camera, frame.extent, ...pane)
+    }
     const ratio = MathUtils.clamp(window.devicePixelRatio, 1.5, 2)
     if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio)
     if (viewport.width !== Math.floor(width * ratio) || viewport.height !== Math.floor(height * ratio)) {
@@ -438,7 +435,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
       const row = next?.rows.find(item => item.node.id === id)
       fitted = row && hasGeometry(row) ? { ...fitted, row } : undefined
     }
-    if (next && models[0] !== assets[0]) renderer.setOpaqueSort(sceneDrawOrder(models[0].root))
+    if (next && models[0] !== assets[0]) renderer.setOpaqueSort(next.drawOrder)
     assets = models
     layout = next
     labels = []
