@@ -46,7 +46,7 @@ function Copy-WorkingFile($Source, $Destination) {
     [IO.FileInfo]::new($Destination).IsReadOnly = $false
 }
 
-function Read-JsonFile($Path) {
+function Read-JsonFile($Path, [switch] $NoEnumerate) {
     Assert-PlainItem $Path
     # A reader must not block a concurrent rename of the index on Windows.
     $stream = [IO.File]::Open($Path, 'Open', 'Read', [IO.FileShare]'ReadWrite, Delete')
@@ -54,7 +54,7 @@ function Read-JsonFile($Path) {
         $reader = [IO.StreamReader]::new($stream)
         $params = @{}
         if ($PSVersionTable.PSVersion -ge [version]'7.5') { $params.DateKind = 'String' }
-        ConvertFrom-Json -InputObject $reader.ReadToEnd() -AsHashtable @params
+        ConvertFrom-Json -InputObject $reader.ReadToEnd() -AsHashtable -NoEnumerate:$NoEnumerate @params
     } catch {
         Stop-Session invalid_json "Cannot read '$Path': $($_.Exception.Message)"
     } finally {

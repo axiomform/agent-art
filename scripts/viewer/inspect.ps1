@@ -11,11 +11,12 @@ try {
     $parameters = @{
         validate = @()
         cameras = @()
+        apply = @('Patch')
         capture = 'Camera','AllCameras','Width','Height','Mode','Background','OutputDirectory'
         compare = 'First','OutputDirectory'
     }
     if (!$parameters.ContainsKey($action)) {
-        Stop-Session invalid_argument 'Expected scene validate, cameras, capture or compare.'
+        Stop-Session invalid_argument 'Expected scene validate, cameras, apply, capture or compare.'
     }
     foreach ($key in $Options.Keys) {
         if ($key -notin 'Command','Target','SessionPath','Json' -and $key -notin $parameters[$action] -and
@@ -37,6 +38,10 @@ try {
     }
     $scene = Read-ViewerScene $path (Get-SceneId $path)
     if ($action -eq 'capture') { return New-SceneReview $action $Options $scene }
+    if ($action -eq 'apply') {
+        . "$PSScriptRoot/apply.ps1"
+        return Set-SceneLayout $path $scene $Options.Patch
+    }
     $doc = $scene.metadata
     $view = $doc.view
     $result = [ordered]@{ ok = $true; command = $action; name = $doc.name; status = $scene.status }
@@ -44,6 +49,8 @@ try {
         $result.asset_count = $doc.assets.psbase.Count
         $result.node_count = $doc.nodes.Count
         $result.camera_count = $view.cameras.Count
+        $result.guide_count = $doc.guides.Count
+        $result.source_sha256 = $doc.source_sha256
     } else {
         $result.projection = $view.projection ?? 'orthographic'
         $result.fov_deg = $view.fov_deg ?? 45

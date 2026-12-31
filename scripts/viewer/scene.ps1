@@ -99,8 +99,37 @@ function Assert-SceneCameraId($View, [string] $Id) {
     Stop-Session invalid_argument "Unknown camera '$Id'."
 }
 
+function Assert-SceneGuides($Guides) {
+    if ($Guides -isnot [array]) { Stop-Session invalid_scene 'Expected an array for guides.' }
+    $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($guide in $Guides) {
+        if ($guide -isnot [Collections.IDictionary] -or $guide.type -isnot [string] -or
+            $guide.type -cnotin 'circle','distance') {
+            Stop-Session invalid_scene 'Expected a circle or distance guide.'
+        }
+        Assert-SceneString $guide.id 'guide id'
+        $label = "guide '$($guide.id)'"
+        if (!$ids.Add($guide.id)) { Stop-Session invalid_scene "Duplicate $label." }
+        if ($guide.Contains('name')) { Assert-SceneString $guide.name "$label name" }
+        if ($guide.type -ceq 'circle') {
+            Assert-SceneObject $guide @('id','name','type','center','radius') $label
+            Assert-ScenePoint $guide.center "$label center"
+            Assert-SceneNumber $guide.radius "$label radius"
+            if ($guide.radius -le 0) { Stop-Session invalid_scene "Expected a positive radius for $label." }
+        } else {
+            Assert-SceneObject $guide @('id','name','type','from','to') $label
+            Assert-ScenePoint $guide.from "$label from"
+            Assert-ScenePoint $guide.to "$label to"
+            if ($guide.from[0] -eq $guide.to[0] -and $guide.from[1] -eq $guide.to[1] -and
+                $guide.from[2] -eq $guide.to[2]) {
+                Stop-Session invalid_scene "Endpoints must differ for $label."
+            }
+        }
+    }
+}
+
 function Assert-SceneDocument($Document) {
-    Assert-SceneObject $Document @('schema_version','name','assets','nodes','view') 'the scene'
+    Assert-SceneObject $Document @('schema_version','name','assets','nodes','view','guides') 'the scene'
     if ($Document.schema_version -isnot [long] -or $Document.schema_version -ne 1) {
         Stop-Session unsupported_schema 'Expected scene schema_version 1.'
     }
@@ -109,8 +138,9 @@ function Assert-SceneDocument($Document) {
         $Document.nodes -isnot [array] -or !$Document.nodes.Count) {
         Stop-Session invalid_scene 'Expected a non-empty assets object and nodes array.'
     }
-    if (!$Document.Contains('view')) { $Document.view = @{} }
+    if ($Document.Contains('guides')) { Assert-SceneGuides $Document.guides }
     $view = $Document.view
+    if (!$Document.Contains('view')) { $view = @{} }
     Assert-SceneObject $view @('lighting','floor','projection','fov_deg','reference_size','cameras','default_camera') 'view'
     Assert-SceneLens $view 'view'
     Assert-SceneCameras $view
@@ -124,7 +154,7 @@ function Assert-SceneDocument($Document) {
     $nodes = [hashtable]::new([StringComparer]::Ordinal)
     $hasModel = $false
     foreach ($node in $Document.nodes) {
-        Assert-SceneObject $node @('id','name','asset','parent','parent_mount','position','yaw_deg','scale','visible') 'node'
+        Assert-SceneObject $node @('id','name','asset','parent','parent_mount','position','yaw_deg','rotation_deg','scale','visible') 'node'
         $id = $node.id
         Assert-SceneString $id 'node id'
         if ($nodes.Contains($id)) { Stop-Session invalid_scene "Duplicate node '$id'." }
@@ -138,9 +168,16 @@ function Assert-SceneDocument($Document) {
         }
         if ($node.Contains('position')) { Assert-ScenePoint $node.position "node '$id' position" }
         if ($node.Contains('yaw_deg')) { Assert-SceneNumber $node.yaw_deg "node '$id' yaw_deg" }
+        if ($node.Contains('rotation_deg')) {
+            if ($node.Contains('yaw_deg')) { Stop-Session invalid_scene "Specify yaw_deg or rotation_deg for node '$id'." }
+            Assert-ScenePoint $node.rotation_deg "node '$id' rotation_deg"
+        }
         if ($node.Contains('scale')) {
-            Assert-SceneNumber $node.scale "node '$id' scale"
-            if ($node.scale -le 0) { Stop-Session invalid_scene "Expected a positive scale for node '$id'." }
+            if ($node.scale -is [array]) { Assert-ScenePoint $node.scale "node '$id' scale" }
+            else { Assert-SceneNumber $node.scale "node '$id' scale" }
+            foreach ($factor in $node.scale) {
+                if ($factor -le 0) { Stop-Session invalid_scene "Expected a positive scale for node '$id'." }
+            }
         }
         if ($node.Contains('visible') -and $node.visible -isnot [bool]) {
             Stop-Session invalid_scene "Expected a boolean for node '$id' visibility."
@@ -227,7 +264,7 @@ function Read-ViewerScene([string] $Path, $SceneId, $Previous) {
     $hash = Get-ContentHash $Path
     $changed = $Previous.hash -cne $hash
     if ($changed) {
-        $document = Read-JsonFile $Path
+        $document = Read-JsonFile $Path -NoEnumerate
         Assert-SceneDocument $document
         if ($hash -cne (Get-ContentHash $Path)) { Stop-Session busy 'Scene changed while loading.' }
     } else {
@@ -312,8 +349,8 @@ function Read-ViewerScene([string] $Path, $SceneId, $Previous) {
     }
     $metadata = [ordered]@{
         kind = 'scene'; schema_version = 1; name = $name; live = $true
-        scene_id = $SceneId; version = New-SessionId
-        assets = $assets; nodes = $document.nodes; view = $document.view
+        scene_id = $SceneId; version = New-SessionId; source_sha256 = $hash
+        assets = $assets; nodes = $document.nodes; view = $document.view ?? @{}; guides = $document.guides ?? @()
     }
     $routes['model.json'] = 'application/json', [Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject $metadata -Depth 10 -Compress))
     @{
@@ -346,7 +383,7 @@ function Get-SceneResource($Scene, $Path) {
         $restart = $_.Exception.Data['code'] -in 'invalid_session','corrupt_revision'
         $message = switch ($_.Exception.Data['code']) {
             'invalid_json' { '无法解析 JSON，请检查场景文件和资源清单。' }
-            'invalid_scene' { '场景定义无效，请检查节点、资源引用和视图参数。' }
+            'invalid_scene' { '场景定义无效，请检查节点、辅助线、资源引用和视图参数。' }
             'unsafe_path' { '场景资源路径无效，请使用场景目录内的相对路径。' }
             'not_found' { '找不到场景文件、资源或指定版本。' }
             default { '场景或资源暂不可用，请检查文件。' }

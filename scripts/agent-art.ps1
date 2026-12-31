@@ -21,6 +21,8 @@ Manage creative sessions, build recipes or view a finished model.
 .EXAMPLE
 ./scripts/agent-art.ps1 scene validate ./room.scene.json -Json
 .EXAMPLE
+./scripts/agent-art.ps1 scene apply ./room.scene.json -Patch ./Layout.patch.json -Json
+.EXAMPLE
 ./scripts/agent-art.ps1 scene cameras ./room.scene.json -Json
 .EXAMPLE
 ./scripts/agent-art.ps1 view ./room.scene.json -Camera entrance
@@ -59,6 +61,7 @@ param(
     [string] $Message,
     [string] $Revision,
     [string] $Camera,
+    [string] $Patch,
     [switch] $AllCameras,
     [string] $Width,
     [string] $Height,
@@ -94,6 +97,9 @@ if ($Command -in 'view','scene') {
         "$($result.captures.Count) views ($($result.status)) - $($result.contact_sheet)"
     }
     elseif ($result.command -eq 'compare') { $result.report }
+    elseif ($result.command -eq 'apply') {
+        "Updated $($result.changed_count) nodes in $($result.scene_path)"
+    }
     elseif ($result.command -eq 'cameras') {
         if (!$result.cameras.Count) { 'No named cameras.' }
         foreach ($item in $result.cameras) {
@@ -119,7 +125,7 @@ if ($Command -eq 'session') {
 
 if ($Unexpected) { throw "Unexpected arguments: $Unexpected." }
 foreach ($parameter in 'SessionPath','First','Second','Root','Brief','Message','Revision','Camera','AllCameras',
-    'Width','Height','Background','Mode','Reframe','DefaultMaterial','Backup','Json') {
+    'Width','Height','Background','Mode','Reframe','DefaultMaterial','Backup','Patch','Json') {
     if ($PSBoundParameters.ContainsKey($parameter)) { throw "Unexpected parameter '$parameter' for $Command." }
 }
 if ($Target -and !$Recipe) { $Recipe = $Target }

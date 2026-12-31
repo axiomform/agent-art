@@ -167,6 +167,10 @@ try {
             @{ id = 'table'; asset = 'desk' }
             @{ id = 'other-sword'; asset = 'other' }
         )
+        guides = @(
+            @{ id = 'reach'; type = 'circle'; center = @(0, 0.5, -1); radius = 6 }
+            @{ id = 'span'; type = 'distance'; name = '间距'; from = @(1, 2, 3); to = @(1, 2, 4) }
+        )
         view = @{ floor = $false; lighting = 'warm'; projection = 'perspective'; fov_deg = 47.5 }
     }
     function Write-TestScene { $scene | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $sceneFile }
@@ -182,6 +186,7 @@ try {
     $summary = Invoke-ViewerTestCommand scene validate $sceneFile
     $list = Invoke-ViewerTestCommand scene cameras $sceneFile
     if ($summary.camera_count -ne 2 -or $summary.asset_count -ne 6 -or $summary.node_count -ne 7 -or
+        $summary.guide_count -ne 2 -or $summary.source_sha256 -cne (Get-FileHash -LiteralPath $sceneFile).Hash -or
         $summary.process_id -or $list.url -or $list.default_camera -cne 'front' -or
         $list.projection -ne 'perspective' -or $list.fov_deg -ne 47.5 -or $list.cameras.Count -ne 2 -or
         $list.cameras[1].id -cne $top.id -or $list.cameras[0].pitch_deg -ne 50 -or $list.reference_size[0] -ne 1600) {
@@ -203,6 +208,8 @@ try {
     $assets = $public.assets
     if (!$assembly.live -or $assembly.kind -ne 'scene' -or $assembly.name -cne '布局' -or $public.kind -ne 'scene' -or
         !$public.live -or !$public.scene_id -or !$public.version -or $public.nodes.Count -ne 7 -or
+        $public.source_sha256 -cne $summary.source_sha256 -or $public.guides[1].name -cne '间距' -or
+        $public.guides[0].radius -ne 6 -or $public.guides[0].center[2] -ne -1 -or
         $public.view.cameras[1].ortho_height -ne 4 -or $public.view.reference_size[1] -ne 900 -or
         $public.view.default_camera -cne 'front' -or $public.view.cameras[0].distance -ne 8.5 -or
         $public.view.projection -cne 'perspective' -or $public.view.fov_deg -ne 47.5 -or $public.nodes[0].parent_mount -ne 'Grip' -or
@@ -226,6 +233,44 @@ try {
     if ($state.scene_id -cne $public.scene_id -or $state.version -cne $public.version -or
         $state.status -ne 'failed' -or !$state.message -or $state.process_id -ne $assembly.process_id) {
         throw 'Scene did not report the failed build on the followed session.'
+    }
+    # A patch targets IDs in the source document, including groups and mounted instances.
+    $patchFile = Join-Path $temp 'Layout.patch.json'
+    $patch = @{
+        schema_version = 1; source_sha256 = $public.source_sha256.ToLowerInvariant()
+        changes = @(
+            @{ id = 'group'; rotation_deg = @(12, -45, 7); scale = @(1.2, 1, 0.7) }
+            @{ id = 'light'; position = @(0, 0.1, 2) }
+        )
+    }
+    $patch | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $patchFile
+    Test-ViewerCommandError invalid_argument scene apply $sceneFile
+    Test-ViewerCommandError invalid_argument scene validate $sceneFile -Patch $patchFile
+    $applied = Invoke-ViewerTestCommand scene apply $sceneFile -Patch $patchFile
+    $changed = Read-SceneManifest
+    $source = Get-Content -LiteralPath $sceneFile -Raw | ConvertFrom-Json -AsHashtable
+    if ($applied.changed_count -ne 2 -or $applied.source_sha256 -cne $changed.source_sha256 -or
+        $changed.source_sha256 -ceq $public.source_sha256 -or $changed.nodes[1].rotation_deg[1] -ne -45 -or
+        $changed.nodes[1].scale[2] -ne 0.7 -or $source.nodes[1].Contains('yaw_deg') -or
+        $source.nodes[1].position[1] -ne 0.5 -or $source.nodes[0].position[2] -ne 2 -or
+        $source.nodes[0].parent_mount -cne 'Grip' -or $source.assets.main.path -cne $workspace -or
+        $source.assets.keys.revision -ne 2 -or $source.view.cameras[1].id -cne $top.id -or
+        $source.guides[1].to[2] -ne 4 -or $changed.assets.main.path -cne $assets.main.path) {
+        throw 'Layout patch failed to preserve the complete source and reload the edited transforms.'
+    }
+    Test-ViewerCommandError scene_changed scene apply $sceneFile -Patch $patchFile
+    $patch.source_sha256 = $applied.source_sha256
+    foreach ($bad in @(
+        @{ id = 'group'; position = @(0,0,0) }, @{ id = 'LIGHT'; scale = 1 }, @{ id = 'light' },
+        @{ id = 'light'; asset = 'main' }, @{ id = 'light'; scale = @(1,0,1) },
+        @{ id = 'light'; yaw_deg = 0; rotation_deg = @(0,0,0) }
+    )) {
+        $patch.changes = @(@{ id = 'group'; yaw_deg = 4 }, $bad)
+        $patch | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $patchFile
+        Test-ViewerCommandError invalid_scene scene apply $sceneFile -Patch $patchFile
+    }
+    if ((Get-FileHash -LiteralPath $sceneFile).Hash -cne $applied.source_sha256) {
+        throw 'A rejected patch modified the scene file.'
     }
     $scene.view = @{ projection = 'orthographic'; cameras = @($top) }
     $scene.nodes[1].yaw_deg = 12
@@ -294,9 +339,22 @@ try {
     }
     $scene.view = @{}
     Test-ViewError invalid_argument $sceneFile -Revision 1
+    $circle = $scene.guides[0]
+    foreach ($bad in @(
+        $circle, @{ id = 'x'; type = 'line' }, @{ id = 'x'; type = 'circle'; center = @(0,0,0); radius = 0 },
+        @{ id = 'x'; type = 'distance'; from = @(0,0,0); to = @(0,0,0) },
+        @{ id = 'x'; type = 'distance'; from = @(0,0); to = @(1,2,3) }
+    )) {
+        $scene.guides = @($circle,$bad)
+        Write-TestScene
+        Test-ViewerCommandError invalid_scene scene validate $sceneFile
+    }
+    $scene.Remove('guides')
     foreach ($bad in @(
         @{ id = 'sword' }, @{ id = 'other'; asset = 'unknown' }, @{ id = 'other'; parent = 'none' },
         @{ id = 'other'; parent = 'group'; parent_mount = 'Grip' }, @{ id = 'other'; position = @(0, 1) },
+        @{ id = 'other'; rotation_deg = @(1,'2',3) }, @{ id = 'other'; scale = @(1,2) },
+        @{ id = 'other'; rotation_deg = @(1,2,3); yaw_deg = 4 }, @{ id = 'other'; scale = @(1,2,-3) },
         @{ id = 'other'; scale = 0 }, @{ id = 'other'; yaw_deg = '90' }, @{ id = 'other'; visible = 1 }
     )) {
         $scene.nodes[5] = $bad
@@ -326,9 +384,24 @@ try {
         (Read-SceneState).status -ne 'ready') { throw 'Scene did not reuse the listener after layout changes.' }
     $manifest = (Read-ViewerResource $minimal 'model.json').Content | ConvertFrom-Json -AsHashtable
     if ($manifest.name -cne 'Standalone' -or $manifest.view -isnot [Collections.IDictionary] -or
+        $manifest.guides -isnot [array] -or $manifest.guides.Count -or
         $manifest.nodes -isnot [array] -or $manifest.nodes[0].Contains('parent') -or
         $manifest.assets.only.meta.mounts -isnot [array] -or $manifest.assets.only.meta.warnings -isnot [array]) {
         throw 'Lost defaults or array shapes for a minimal scene.'
+    }
+    $patch.source_sha256 = $manifest.source_sha256
+    $patch.changes = @(@{ id = 'one'; rotation_deg = @(1,2,3) })
+    ConvertTo-Json -InputObject @($patch) -Depth 8 | Set-Content -LiteralPath $patchFile
+    Test-ViewerCommandError invalid_scene scene apply $sceneFile -Patch $patchFile
+    $patch | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $patchFile
+    $patch.source_sha256 = (Invoke-ViewerTestCommand scene apply $sceneFile -Patch $patchFile).source_sha256
+    $patch.changes = @(@{ id = 'one'; yaw_deg = 45; scale = 1.25 })
+    $patch | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $patchFile
+    $null = Invoke-ViewerTestCommand scene apply $sceneFile -Patch $patchFile
+    $source = Get-Content -LiteralPath $sceneFile -Raw | ConvertFrom-Json -AsHashtable
+    if ($source.Contains('view') -or $source.Contains('guides') -or $source.nodes[0].Contains('rotation_deg') -or
+        $source.nodes[0].yaw_deg -ne 45 -or $source.nodes[0].scale -ne 1.25) {
+        throw 'Applying a compact transform injected preview defaults or retained the previous rotation.'
     }
     # Replacing a standalone GLB gets a fresh route, and a missing asset
     # leaves the last complete snapshot available to the in-app viewer.
@@ -369,7 +442,7 @@ try {
     [IO.FileInfo]::new($first.artifacts.glb).IsReadOnly = $false
     [IO.File]::WriteAllText($first.artifacts.glb, 'broken')
     Test-ViewError corrupt_revision $session
-    Write-Host 'Verified hot reload, history, restore, failure recovery, URL reuse, scenes, cameras, pinned snapshots and isolated routes.'
+    Write-Host 'Verified hot reload, history, restore, failure recovery, URL reuse, scenes, layout patches, guides, cameras, pinned snapshots and isolated routes.'
 } finally {
     foreach ($process in $processes) {
         if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
