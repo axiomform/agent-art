@@ -5,13 +5,17 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Asset } from './assets.ts'
 import {
-  applyFrame, changeFov, defaultFov, fitSlopes, matchProjection, project, restoreCamera, snapshot,
+  applyFrame, centerProjection, changeFov, defaultFov, fitSlopes, matchProjection, project,
+  referenceFrame, restoreCamera, snapshot,
   type Framing, type Projection, type ViewerCamera,
 } from './camera.ts'
+import { cameraPanel } from './camera-panel.ts'
 import { directions, measure, type View } from './framing.ts'
 import { hasGeometry, pickRow, selectionBox } from './picking.ts'
+import { applyPreset, prepareOrbit, toPreset, type ResolvedCamera } from './presets.ts'
 import type { SceneDocument, SceneRow } from './scene.ts'
 import { drawAxes, studioLighting, type Lighting, type Mode } from './studio.ts'
+import { SceneViews } from './views.ts'
 
 const element = (id: string) => document.getElementById(id)!
 function pressed(group: string, value: string) {
@@ -44,6 +48,8 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   let camera: ViewerCamera = sceneView?.projection === 'perspective' ? perspective : orthographic
   const controls = new OrbitControls<ViewerCamera>(camera, viewport)
   const box = sceneView && selectionBox(scene)
+  const views = sceneView && new SceneViews(sceneView)
+  const syncPanel = views && cameraPanel(views, currentPreset, usePreset, refreshView)
   let layout: Layout | undefined
   controls.minZoom = .1
   controls.maxZoom = 20
@@ -65,10 +71,17 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   let labels: { node: HTMLElement, point: Vector3, index: number }[] = []
   const direction = new Vector3()
   const screen = new Vector3()
+  function currentPreset() {
+    const selected = views?.selected
+    if (views && selected && !views.adjusted) return views.portable(selected)
+    return toPreset(camera, controls.target, selected?.id ?? 'camera', selected?.name)
+  }
   function saveCamera() {
     if (!storageKey || !frame) return
     try {
-      sessionStorage.setItem(storageKey, JSON.stringify(snapshot(camera, controls.target, frame)))
+      sessionStorage.setItem(storageKey, JSON.stringify({
+        ...snapshot(camera, controls.target, frame), review: views?.snapshot(currentPreset()),
+      }))
     } catch { /* Storage may be disabled. Live updates still share this camera. */ }
   }
   function invalidate() {
@@ -112,6 +125,22 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   }
 
   function layoutPanes() {
+    const reference = views?.reference
+    stage.classList.toggle('framed', !!reference)
+    if (reference) {
+      // Keep the full review image between the controls, including on small screens.
+      const bounds = main.getBoundingClientRect()
+      const top = element('views').getBoundingClientRect().bottom - bounds.top + 8
+      const bottom = element('appearance').getBoundingClientRect().top - bounds.top - 8
+      const side = bounds.right - element('navigation').getBoundingClientRect().left + 8
+      const size = referenceFrame(reference, bounds.width - 2 * side, bottom - top)
+      stage.style.width = size.width + 'px'
+      stage.style.height = size.height + 'px'
+      stage.style.top = (top + bottom - size.height) / 2 + 'px'
+      panes = [{ x: 0, y: 0, w: viewport.clientWidth, h: viewport.clientHeight }]
+      return [reference[0], reference[1], 0, 0, 0] as const
+    }
+    stage.style.width = stage.style.height = stage.style.top = ''
     const { clientWidth: width, clientHeight: height } = viewport
     const top = viewport.getBoundingClientRect().top
     const upper = element('views').getBoundingClientRect().bottom - top
@@ -130,17 +159,22 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   }
   function resize() {
     if (!assets.length || !frame) return
+    const pane = layoutPanes()
     const { clientWidth: width, clientHeight: height } = viewport
     if (!width || !height) return
     const span = frame.extent.length()
     const distance = controls.getDistance()
     // Focus may select a small prop in a much larger room.
     const sceneSpan = layout?.bounds.getSize(new Vector3()).length() ?? span
-    controls.minDistance = span * .01
+    controls.minDistance = views?.exact ? Math.min(span * .01, distance * .1) : span * .01
     controls.maxDistance = Math.max(span * 30, distance)
     camera.near = camera === perspective ? Math.min(span, distance) * .001 : span * .01
     camera.far = Math.max(span * 8, distance * 2 + sceneSpan * 2)
-    project(camera, frame.extent, ...layoutPanes())
+    if (views?.exact) {
+      camera.near = Math.min(camera.near, distance * .1)
+      camera.far = Math.max(camera.far, layout!.bounds.getCenter(direction).distanceTo(camera.position) + sceneSpan)
+      centerProjection(camera, pane[0] / pane[1])
+    } else project(camera, frame.extent, ...pane)
     const ratio = MathUtils.clamp(window.devicePixelRatio, 1.5, 2)
     if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio)
     if (viewport.width !== Math.floor(width * ratio) || viewport.height !== Math.floor(height * ratio)) {
@@ -155,8 +189,10 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     invalidate()
   }
   function fit(eye: Vector3, view: View, row?: SceneRow) {
+    if (views?.locked) return
     rotate(false)
     if (row && !hasGeometry(row)) return
+    views?.clear()
     const roots = row ? row.group : assets.map(a => a.root)
     const result = measure(roots, eye, sceneView && !assets[0].meta.triangles, fitSlopes(camera, ...layoutPanes()))
     frame = { extent: result.extent, view }
@@ -165,14 +201,18 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     controls.update()
     fitted = { eye, view, row }
     pressed('view', view)
+    syncPanel?.()
     saveCamera()
   }
   function initial() {
     if (sceneView) return new Vector3(.7, 1.1, -1)
     return assets.at(-1)!.meta.overview ? new Vector3(.7, 1.45, -1) : directions.free
   }
-  function fitCurrent() { fit(camera.position.clone().sub(controls.target), frame.view) }
-  function focus(row: SceneRow) { fit(camera.position.clone().sub(controls.target), frame.view, row) }
+  function fitCurrent(row?: SceneRow) {
+    if (views?.locked || row && !hasGeometry(row)) return
+    prepareOrbit(camera, controls.target)
+    fit(camera.position.clone().sub(controls.target), frame.view, row)
+  }
   function updateLens() {
     lens.hidden = camera !== perspective
     const choices = new Set([15, 25, 35, defaultFov, 60, 75, 90, 100, sceneView?.fov_deg ?? defaultFov, perspective.fov])
@@ -191,48 +231,126 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     updateLens()
     pressed('projection', camera === perspective ? 'perspective' : 'orthographic')
   }
+  function refreshView() {
+    if (!views) return
+    const locked = views.locked
+    if (views.exact) fitted = undefined
+    if (locked) rotate(false)
+    controls.enabled = !locked
+    for (const button of tools.querySelectorAll<HTMLButtonElement>('#views button, #navigation button')) {
+      button.disabled = locked
+    }
+    lens.disabled = locked
+    viewport.classList.toggle('locked', locked)
+    const isolate = element('isolate-selection') as HTMLButtonElement
+    const focusButton = element('focus-selection') as HTMLButtonElement
+    focusButton.disabled = locked || isolate.disabled
+    resize()
+    syncPanel?.()
+    saveCamera()
+  }
+  function usePreset(pose: ResolvedCamera) {
+    rotate(false)
+    views!.exact = true
+    frame = { extent: layout!.bounds.getSize(new Vector3()), view: 'free' }
+    const next = pose.projection === 'perspective' ? perspective : orthographic
+    const [width, height] = layoutPanes()
+    applyPreset(next, controls.target, pose, width / height)
+    activate(next)
+    pressed('view', '')
+    refreshView()
+  }
+  function adjusted() {
+    if (views?.active) views.adjusted = true
+  }
   lens.onchange = () => {
+    if (views?.exact) {
+      perspective.fov = Number(lens.value)
+      adjusted()
+      return refreshView()
+    }
     changeFov(perspective, controls.target, Number(lens.value))
     if (fitted) return fit(fitted.eye, fitted.view, fitted.row)
     resize()
     controls.update()
+    syncPanel?.()
     saveCamera()
   }
   function switchTo(projection: Projection) {
     const next = projection === 'perspective' ? perspective : orthographic
     if (next === camera) return
     rotate(false)
+    if (views?.exact) {
+      if (next === orthographic) {
+        const height = 2 * controls.getDistance() * Math.tan(MathUtils.degToRad(perspective.fov) / 2)
+        orthographic.top = height / 2
+        orthographic.bottom = -orthographic.top
+      }
+      next.position.copy(camera.position)
+      next.quaternion.copy(camera.quaternion)
+      next.zoom = 1
+      activate(next)
+      adjusted()
+      return refreshView()
+    }
     project(next, frame.extent, ...layoutPanes())
     matchProjection(camera, next, controls.target, frame.extent)
     activate(next)
     if (fitted) return fit(fitted.eye, fitted.view, fitted.row)
     resize()
     controls.update()
+    syncPanel?.()
     saveCamera()
   }
   function zoom(factor: number) {
-    controls.dollyIn(1 / factor)
+    if (views?.exact) {
+      if (camera === perspective) {
+        const distance = MathUtils.clamp(controls.getDistance() / factor, controls.minDistance, controls.maxDistance)
+        camera.position.sub(controls.target).setLength(distance).add(controls.target)
+      } else camera.zoom = MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom)
+      adjusted()
+    } else controls.dollyIn(1 / factor)
     resize()
+    syncPanel?.()
     saveCamera()
   }
   controls.addEventListener('change', () => {
     fitted = undefined
+    adjusted()
     invalidate()
   })
-  controls.addEventListener('start', () => rotate(false))
+  // OrbitControls can suppress a repeated change after an external preset
+  // reset. Check the actual gesture, even for one wheel step or a small pan.
+  let gesture: { eye: Vector3, target: Vector3, zoom: number } | undefined
+  controls.addEventListener('start', () => {
+    rotate(false)
+    if (views?.active) gesture = { eye: camera.position.clone(), target: controls.target.clone(), zoom: camera.zoom }
+  })
   controls.addEventListener('end', () => {
     if (frame) {
+      if (gesture && (!camera.position.equals(gesture.eye) || !controls.target.equals(gesture.target) ||
+          camera.zoom !== gesture.zoom)) adjusted()
+      gesture = undefined
       resize()
+      syncPanel?.()
       saveCamera()
     }
   })
   window.addEventListener('pagehide', saveCamera)
-  spin.onclick = () => rotate(!controls.autoRotate)
-  element('fit').onclick = fitCurrent
+  spin.onclick = () => {
+    prepareOrbit(camera, controls.target)
+    rotate(!controls.autoRotate)
+    if (!controls.autoRotate) {
+      syncPanel?.()
+      saveCamera()
+    }
+  }
+  element('fit').onclick = () => fitCurrent()
   element('zoom-in').onclick = () => zoom(1.25)
   element('zoom-out').onclick = () => zoom(.8)
   window.addEventListener('keydown', event => {
-    if (!frame || document.querySelector('dialog[open]') || event.ctrlKey || event.altKey ||
+    if (!frame || views?.locked || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ||
+        document.querySelector('dialog[open]') || event.ctrlKey || event.altKey ||
         event.metaKey || (event.target instanceof HTMLSelectElement && event.target !== lens)) return
     if (event.key.toLowerCase() === 'f') fitCurrent()
     if (event.key.toLowerCase() === 'p' && !event.repeat) {
@@ -272,7 +390,15 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     if (!viewport.clientWidth || !viewport.clientHeight) return
     if (fitted && camera === perspective) fit(fitted.eye, fitted.view, fitted.row)
     else resize()
-  }).observe(stage)
+  }).observe(main)
+
+  // A stationary click on a vertical view must leave its exact pose intact.
+  viewport.addEventListener('pointermove', event => {
+    if (event.buttons && controls.enabled) prepareOrbit(camera, controls.target)
+  }, true)
+  viewport.addEventListener('wheel', () => {
+    if (controls.enabled) prepareOrbit(camera, controls.target)
+  }, true)
 
   let down: Vector2 | undefined
   viewport.addEventListener('pointerdown', event => {
@@ -287,7 +413,19 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     point.set(2 * (point.x - rect.left) / rect.width - 1, 1 - 2 * (point.y - rect.top) / rect.height)
     const row = pickRow(layout.rows, assets[0].root, camera, point)
     layout.onPick(row)
-    if (event.detail === 2 && row) focus(row)
+    if (event.detail === 2 && row) fitCurrent(row)
+  })
+
+  function requestedView() {
+    const id = new URLSearchParams(location.hash.slice(1)).get('camera')
+    // The fragment is a launch instruction. Subsequent reloads should resume
+    // the user's latest view, even after switching to a temporary preset.
+    if (id) history.replaceState(null, '', location.pathname)
+    return id
+  }
+  if (views) window.addEventListener('hashchange', () => {
+    const id = requestedView()
+    if (id && frame && views.cameras.some(p => p.id === id)) usePreset(views.select(id))
   })
 
   function show(models: Asset[], next?: Layout) {
@@ -321,6 +459,8 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     if (first) {
       let raw = null
       try { if (storageKey) raw = sessionStorage.getItem(storageKey) } catch { /* Disabled storage */ }
+      const pose = views?.initial(requestedView(), raw)
+      if (pose) return usePreset(pose)
       const savedPerspective = restoreCamera(perspective, controls.target, raw)
       const restored = savedPerspective ?? restoreCamera(orthographic, controls.target, raw)
       activate(savedPerspective ? perspective : restored ? orthographic : camera)
@@ -333,6 +473,9 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
       sceneView = next
       if (next.lighting !== previous.lighting) selector.value = next.lighting ?? 'studio'
       lighting(selector.value as Lighting, next.bounds)
+      const pose = views!.update(next)
+      if (pose) return usePreset(pose)
+      if (views!.exact) return refreshView()
       if (next.fov_deg !== previous.fov_deg) {
         const value = next.fov_deg ?? defaultFov
         if (camera === perspective) changeFov(perspective, controls.target, value)
@@ -350,10 +493,11 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     }
     if (paneCountChanged && fitted && camera === perspective) return fit(fitted.eye, fitted.view, fitted.row)
     resize()
+    syncPanel?.()
   }
   function highlight(row?: SceneRow) {
     invalidate()
     return box?.(row)
   }
-  return Object.assign(show, { highlight, focus })
+  return Object.assign(show, { highlight, focus: fitCurrent, isLocked: () => !!views?.locked })
 }

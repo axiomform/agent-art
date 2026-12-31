@@ -93,6 +93,13 @@ $viewer.url
    Choose `"projection": "perspective"` in `view` for depth, with an optional
    vertical `fov_deg` of 15–100. Press **P** to switch projection, double-click
    to focus and use **场景树** to inspect individual instances.
+5. For repeatable scene reviews, define `view.cameras` and
+   `view.reference_size` as in “Review a scene from named cameras” in
+   `DEVELOPMENT.md`. Check the layout with `& $aa scene validate $path -Json`
+   and list camera IDs with `& $aa scene cameras $path -Json`. Open a
+   specific view with `& $aa view $path -Camera $id -Json` or select it in
+   **相机** in the existing tab. Use **锁定相机** to hold the framing
+   during edits. Save shared views in the source layout or its generator.
 
 If the in-app browser is unavailable, provide the local URL and the PNG.
 If the viewer fails, explain briefly and deliver the valid artifacts anyway.

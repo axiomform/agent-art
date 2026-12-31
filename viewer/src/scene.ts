@@ -1,6 +1,6 @@
 import { Box3, Group, MathUtils, Mesh, Object3D, Vector3 } from 'three'
 import { loadGlb, preview, release } from './assets.ts'
-import type { Projection } from './camera.ts'
+import type { CameraSettings } from './presets.ts'
 import { directions, measure } from './framing.ts'
 import type { ModelInfo } from './session.ts'
 import type { Lighting } from './studio.ts'
@@ -27,7 +27,7 @@ export interface SceneDocument {
   scene_id: string
   assets: Record<string, { path: string, meta: ModelInfo }>
   nodes: SceneNode[]
-  view: { floor?: boolean, lighting?: Lighting, projection?: Projection, fov_deg?: number }
+  view: CameraSettings & { floor?: boolean, lighting?: Lighting }
 }
 
 export interface SceneRow {

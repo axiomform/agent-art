@@ -76,10 +76,11 @@ header button { order: 1; flex: none; padding: 0 9px; }
 #selection { order: 1; gap: 2px; background: #232831; border-radius: 8px; }
 #selection button { padding: 0 8px; }
 #selected-name { display: block; max-width: min(17vw, 190px); overflow: hidden; text-overflow: ellipsis; color: var(--green); }
-#scene-toggle { color: var(--green); box-shadow: inset 0 0 0 1px #36605d; }
-#scene-toggle[aria-expanded="true"] { background: #21433f; }
-#scene-toggle:hover { background: #29534e; }
-#scene-panel {
+#scene-toggle, #camera-toggle { color: var(--green); box-shadow: inset 0 0 0 1px #36605d; }
+#camera-toggle span { max-width: min(17vw, 175px); overflow: hidden; text-overflow: ellipsis; }
+header button[aria-expanded="true"] { background: #21433f; }
+header button[aria-expanded]:hover { background: #29534e; }
+aside {
   grid-area: 2 / 2;
   display: flex;
   flex-direction: column;
@@ -110,6 +111,40 @@ header button { order: 1; flex: none; padding: 0 9px; }
   max-height: 49%; overflow: auto; border-top: 1px solid var(--line); font-size: 12px; user-select: text; }
 #node-info dt { color: var(--muted); }
 #node-info dd { text-align: right; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+#camera-panel { width: min(312px, 94vw); }
+#close-camera { margin-left: auto; }
+.camera-body { overflow: auto; scrollbar-width: thin; }
+.camera-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; border-bottom: 1px solid var(--line); }
+.camera-row, #save-camera { display: flex; align-items: center; gap: 7px; }
+.camera-body button, .camera-body select, .camera-body input:not([type=checkbox]) {
+  background: #232931; border: 1px solid #3a424d; color: inherit; border-radius: 6px;
+  font: inherit; min-width: 0; height: 32px; padding: 0 8px; font-variant-numeric: tabular-nums;
+}
+.camera-body select { appearance: auto; text-overflow: ellipsis; }
+.camera-body button:enabled:hover, .camera-body select:enabled:hover { background: #303944; }
+.camera-body button[type=submit] { background: #21433f; color: var(--green); border-color: #36605d; }
+.camera-body button[type=submit]:enabled:hover { background: #29534e; }
+.camera-body input:focus-visible { outline: 1px solid var(--green); }
+.camera-body input[type=checkbox] { accent-color: var(--green); margin: 0 6px 0 0; }
+.camera-body label { padding: 2px 0; cursor: pointer; }
+.camera-row > *, #save-camera input { flex: 1; }
+#frame-control button { flex: none; }
+#preset, #pose-kind { flex: 2; }
+#camera-id:empty { display: none; }
+#camera-id { user-select: text; overflow-wrap: anywhere; }
+#camera-id, .camera-body small { color: var(--muted); font-size: 12px; }
+#camera-status { color: var(--green); overflow-wrap: anywhere; user-select: text; }
+#camera-status.warning { color: #ffd7a2; }
+#camera-status textarea { display: block; width: 100%; height: 90px; }
+#camera-editor fieldset { display: grid; gap: 9px; min-width: 0; padding: 0; margin: 0; border: none; }
+#camera-editor fieldset:disabled { opacity: .65; }
+#camera-editor label { justify-content: space-between; }
+#camera-editor input { width: 52%; text-align: right; appearance: textfield; }
+#camera-editor input::-webkit-inner-spin-button { appearance: none; }
+#camera-orbit { display: grid; gap: 5px; }
+.camera-vector { color: var(--muted); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 6px; }
+.camera-vector span { grid-column: 1 / -1; }
+#camera-editor .camera-vector input { width: calc(100% - 14px); padding: 0 5px; }
 #history, #revisions { display: flex; gap: 9px; align-items: center; }
 #history { padding: 7px 20px; border-bottom: 1px solid var(--line); background: #1a1d23; }
 #revisions { flex: 1; min-width: 0; }
@@ -129,8 +164,10 @@ main[data-background="slate"] { background: radial-gradient(ellipse at 50% 45%, 
 main[data-background="light"] { background: radial-gradient(ellipse at 50% 45%, #fafbfc, #d5dae2 90%); }
 main[data-background="black"] { background: #090a0c; }
 #stage, #status { position: absolute; inset: 0; }
+#stage.framed { margin-inline: auto; background: inherit; box-shadow: 0 0 0 100vmax #101319, inset 0 0 0 1px #ffffff18; }
 #stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
 #stage canvas:active { cursor: grabbing; }
+#stage canvas.locked { cursor: default; }
 .pane-label, #stage.split::after, #markers { position: absolute; pointer-events: none; }
 .pane-label { display: none; top: var(--labels-top); left: 12px; background: #191e26e8; color: var(--green);
   padding: 3px 8px; border-radius: 6px; font: 12px/1.5 Consolas, monospace; }
@@ -249,7 +286,8 @@ dialog button:hover { background: #303944; }
   #images figure:not(:only-child) img { max-width: 90vw; max-height: 39dvh; }
 }
 @media (max-width: 899px) {
-  #scene-panel { position: absolute; grid-column: 1 / -1; inset: 0 0 0 auto; z-index: 2; box-shadow: -6px 0 24px #0003; }
+  aside { position: absolute; grid-column: 1 / -1; grid-row: 2 / 3; inset: 0 0 0 auto; z-index: 2; box-shadow: -6px 0 24px #0003; }
+  #camera-toggle span { max-width: 90px; }
   #selection span { display: none; }
   header:has(#selection:not([hidden])) strong { display: none; }
 }
@@ -263,10 +301,10 @@ dialog button:hover { background: #303944; }
   #appearance { bottom: 12px; }
 }
 @media (max-width: 540px) {
-  strong, #sheet span, #mounts span, #scene-toggle span, #axes { display: none; }
+  strong, #sheet span, #mounts span, #scene-toggle span, #camera-toggle span, #axes { display: none; }
   header:has(#selection:not([hidden])) h1 { display: none; }
   #selection button { padding: 0 6px; }
-  #selected-name { max-width: calc(100vw - 296px); }
+  #selected-name { max-width: calc(100vw - 338px); }
   h1 { margin: 0; border: none; padding: 0; }
   #sheet, header button { padding: 0 8px; }
   .panel { padding: 3px; border-radius: 10px; }
@@ -289,7 +327,7 @@ dialog button:hover { background: #303944; }
 }
 @media (max-width: 365px) {
   header:has(#selection:not([hidden])) .logo { display: none; }
-  #selected-name { max-width: calc(100vw - 250px); }
+  #selected-name { max-width: calc(100vw - 292px); }
   .panel button { padding: 0 7px; gap: 4px; }
   #views svg { display: none; }
   footer { gap: 3px 7px; padding: 7px 8px; }

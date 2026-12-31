@@ -154,7 +154,6 @@ async function watch<T>(sync: (index: T) => void | Promise<void>) {
 
 function startScene(initial: SceneDocument) {
   status.textContent = '正在组装场景…'
-  element('hint').textContent = '单击选择 · 双击聚焦 · P 切换投影 · F 适合窗口'
   const slot = sceneSlot((doc, { asset, rows, refresh, fullBounds }) => {
     const view = { ...doc.view, bounds: fullBounds }
     show ??= createStage(doc.scene_id, unavailable, view)

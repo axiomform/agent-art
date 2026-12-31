@@ -68,6 +68,22 @@ export function project(camera: ViewerCamera, extent: Vector3,
   camera.setViewOffset(width, height, 0, (lower - upper) / 2, width, height)
 }
 
+// The whole image is visible inside the reference frame. Neither toolbar
+// offsets nor rounded CSS pixel dimensions should change the projection.
+export function centerProjection(camera: ViewerCamera, aspect: number) {
+  if (camera instanceof PerspectiveCamera) camera.aspect = aspect
+  else {
+    camera.right = camera.top * aspect
+    camera.left = -camera.right
+  }
+  camera.clearViewOffset()
+}
+
+export function referenceFrame(size: [number, number], width: number, height: number) {
+  const scale = Math.min(Math.max(1, width) / size[0], Math.max(1, height) / size[1])
+  return { width: size[0] * scale, height: size[1] * scale }
+}
+
 export function snapshot(camera: ViewerCamera, target: Vector3, frame: Framing) {
   return {
     projection: camera instanceof PerspectiveCamera ? 'perspective' : 'orthographic',

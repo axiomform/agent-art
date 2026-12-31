@@ -37,9 +37,13 @@ places four instances of the chair and attaches the lamp to the tabletop.
 Keep the tab open and edit `Build/Dining/dining.scene.json` to see the
 layout update. The room opens in perspective. Press **P** to switch
 projection, double-click a chair to focus and press **F** to see the room
-again. Open **场景树** to inspect or isolate individual pieces.
+again. Open **场景树** to inspect or isolate individual pieces. In **相机**,
+switch between the table, a close-up of the lamp and a floor plan. To
+open the same close-up directly, run
+`./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json -Camera lamp`.
 
 - [Write a scene file](DEVELOPMENT.md#assemble-a-scene)
+- [Set up named cameras and a reference frame](DEVELOPMENT.md#review-a-scene-from-named-cameras)
 - [Choose another example](DEVELOPMENT.md#try-the-modelling-examples)
 - [Write a recipe with the Python API](API.md#build-a-mesh)
 - [Inspect, export or preview a recipe](DEVELOPMENT.md#inspect-export-or-preview-a-recipe)

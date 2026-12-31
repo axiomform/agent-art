@@ -12,9 +12,11 @@ const isolate = button('isolate-selection')
 const reset = button('reset-visibility')
 const narrow = matchMedia('(max-width: 899px)')
 
-function openPanel(open: boolean) {
-  panel.hidden = !open
-  toggle.setAttribute('aria-expanded', String(open))
+export function sidebar(active?: 'scene' | 'camera') {
+  for (const id of ['scene', 'camera']) {
+    element(id + '-panel').hidden = id !== active
+    button(id + '-toggle').setAttribute('aria-expanded', String(id === active))
+  }
 }
 
 // Keep only IDs across live replacements. Each version owns a fresh graph.
@@ -68,7 +70,7 @@ function info(doc: SceneDocument, row?: SceneRow, extent?: Vector3) {
 }
 
 export function scenePanel(doc: SceneDocument, rows: SceneRow[], changed: () => void,
-  stage: { highlight(row?: SceneRow): Vector3 | undefined, focus(row: SceneRow): void }) {
+  stage: { highlight(row?: SceneRow): Vector3 | undefined, focus(row: SceneRow): void, isLocked(): boolean }) {
   toggle.hidden = false
   const viewport = element('viewport')
   viewport.setAttribute('aria-label', '三维场景。单击选择，双击聚焦，左键旋转，右键平移，滚轮缩放')
@@ -143,7 +145,8 @@ export function scenePanel(doc: SceneDocument, rows: SceneRow[], changed: () => 
     element('selected-name').textContent = selected?.node.name ?? selectedId ?? ''
     const extent = stage.highlight(selected)
     info(doc, selected, extent)
-    focus.disabled = isolate.disabled = !extent
+    focus.disabled = !extent || stage.isLocked()
+    isolate.disabled = !extent
     isolate.setAttribute('aria-pressed', String(!!restore))
     isolate.title = restore ? '退出隔离' : '仅显示选中节点和子节点'
   }
@@ -160,20 +163,20 @@ export function scenePanel(doc: SceneDocument, rows: SceneRow[], changed: () => 
     if (row) controls[rows.indexOf(row)].line.scrollIntoView({ block: 'nearest' })
   }
   toggle.onclick = () => {
-    openPanel(panel.hidden)
+    sidebar(panel.hidden ? 'scene' : undefined)
     if (!panel.hidden && selected) pick(selected)
   }
-  button('close-scene').onclick = () => openPanel(false)
-  button('selected-name').onclick = () => { openPanel(true); pick(selected) }
+  button('close-scene').onclick = () => sidebar()
+  button('selected-name').onclick = () => { sidebar('scene'); pick(selected) }
   button('clear-selection').onclick = () => pick()
-  viewport.onpointerdown = () => { if (narrow.matches) openPanel(false) }
+  viewport.onpointerdown = () => { if (narrow.matches) sidebar() }
   document.onkeydown = event => {
     if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
-    if (!panel.hidden) openPanel(false)
+    if (!panel.hidden || !element('camera-panel').hidden) sidebar()
     else pick()
   }
   focus.onclick = () => {
-    if (narrow.matches) openPanel(false)
+    if (narrow.matches) sidebar()
     if (selected) stage.focus(selected)
   }
   isolate.onclick = () => {

@@ -155,9 +155,9 @@ Leave the viewer open. In `Build/Dining/dining.scene.json`, change the
 rotate with the table. The next build copies the layout again, so keep
 persistent edits in `examples/dining/`.
 
-- The example opens in **透视** (perspective). Use the degree selector on
-  the right to compare lenses. A larger angle brings the camera closer
-  and emphasizes depth. Press **P** to switch to **正交** (orthographic)
+- The example opens in **透视** (perspective). In free view, use the degree
+  selector on the right to compare lenses. A larger angle brings the camera
+  closer and emphasizes depth. Press **P** to switch to **正交** (orthographic)
   for parallel lines and a plan view. Projection is independent of the
   front, side, back and top presets. The same controls work for individual
   models and synchronized comparisons.
@@ -224,6 +224,74 @@ camera also survives a same-tab reload when session storage is enabled.
 Only the resolved manifest, status and registered asset snapshots are
 served alongside the UI. During a transition the previous layout's GLBs
 remain available for requests already in flight.
+
+### Review a scene from named cameras
+
+Try the [dining scene](examples/dining/dining.scene.json) after building it.
+Check the layout and its assets, list the camera IDs, then open the lamp
+close-up. The first two commands run without starting a viewer.
+
+```powershell
+$scene = './Build/Dining/dining.scene.json'
+./scripts/agent-art.ps1 scene validate $scene -Json
+./scripts/agent-art.ps1 scene cameras $scene -Json
+./scripts/agent-art.ps1 view $scene -Camera lamp
+```
+
+Open **相机** and choose **餐桌** (`table`) to check the chairs or **平面图**
+(`plan`) to look straight down. Use **锁定相机** to hold the view while
+selecting objects or editing the layout. Unlock it to experiment with
+the lens or camera position. **恢复** returns to the chosen preset.
+
+To give the smaller desk scene above a close-up and a plan view, replace
+its `view` object with the following.
+
+```json
+{
+  "projection": "perspective",
+  "fov_deg": 40,
+  "reference_size": [1600, 1200],
+  "default_camera": "desk",
+  "cameras": [
+    { "id": "desk", "name": "Reading table", "target": [0, 0.7, 0],
+      "yaw_deg": 30, "pitch_deg": 25, "distance": 2.5 },
+    { "id": "plan", "position": [0, 4, 0], "target": [0, 0, 0],
+      "projection": "orthographic", "ortho_height": 2 }
+  ]
+}
+```
+
+- Give each camera a unique, case-sensitive `id` and an optional display
+  `name`. Set `default_camera` to an ID for the initial view. Without one
+  the viewer fits the scene. `-Camera` selects a specific ID for the link.
+- Use world coordinates in metres. Supply a `target` and either a distinct
+  `position` or all three of `yaw_deg`, `pitch_deg` and `distance`. Yaw 0
+  looks along +Z, yaw 90 along +X. Pitch ranges from −90° (straight up)
+  to 90° (straight down), with 0° horizontal. Distance is the positive
+  length from camera to target along the viewing axis.
+- A preset inherits `view.projection` unless it sets its own. Perspective
+  cameras may override `view.fov_deg`. Adjusting this angle in a preset
+  keeps the camera in place. Orthographic cameras require `ortho_height`,
+  the positive vertical span in metres. Use only the matching lens field.
+- Optional `reference_size` takes two positive integers, width and height.
+  The viewer scales this frame to fit the window, adding margins to preserve
+  its aspect ratio. Enable **参考画幅** to set a custom size in the tab
+  (initially 1920 × 1080 if omitted). Disable it to use the whole viewport.
+
+After editing the numbers, choose **应用参数**. Use **另存视角** to keep
+the current camera in the tab and **更新** to revise a temporary preset.
+**复制 JSON** copies the current pose. **导出全部** saves all presets with
+their resolved lenses and the enabled frame. **导入** accepts this JSON,
+a single preset, a list, or the output of `scene cameras -Json`. Imported
+views are temporary. Conflicting IDs get a numeric suffix.
+
+Same-tab reloads recover the last view and temporary cameras when browser
+storage is available. An explicit `-Camera` link takes priority. Editing
+the active preset in the file updates the camera if it is locked or still
+at the preset. Otherwise use **恢复** to apply the change. Removing the
+active preset preserves the pose and unlocks navigation. For a shared
+view, add the preset to `view.cameras` in the source layout or generator.
+The browser leaves project files unchanged.
 
 ### Follow a working session
 

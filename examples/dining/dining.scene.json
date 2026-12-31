@@ -17,5 +17,16 @@
     { "id": "west", "name": "西椅", "asset": "chair", "parent": "dining", "position": [-1.02, 0, 0], "yaw_deg": 90 },
     { "id": "lamp", "name": "琥珀台灯", "asset": "lamp", "parent": "table", "parent_mount": "TableTop" }
   ],
-  "view": { "projection": "perspective", "fov_deg": 45, "lighting": "studio", "floor": false }
+  "view": {
+    "projection": "perspective", "fov_deg": 45, "lighting": "studio", "floor": false,
+    "reference_size": [1600, 1200],
+    "cameras": [
+      { "id": "table", "name": "餐桌", "target": [0.08, 0.54, 0.16],
+        "yaw_deg": -145, "pitch_deg": 22, "distance": 3.65 },
+      { "id": "lamp", "name": "台灯", "position": [0.96, 1.48, 1.22],
+        "target": [0.08, 1.05, 0.16], "fov_deg": 32 },
+      { "id": "plan", "name": "平面图", "position": [0, 6, 0], "target": [0, 0, 0],
+        "projection": "orthographic", "ortho_height": 5.2 }
+    ]
+  }
 }
