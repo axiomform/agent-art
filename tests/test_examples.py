@@ -36,13 +36,14 @@ def mesh_digest(mesh):
     return digest.hexdigest()
 
 
-def verify(recipe, output, mounts, *, atlas_digest=None):
+def verify(recipe, output, mounts, *, entry="build", textures=3, atlas_digest=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
-    path = output / (recipe.stem + ".glb")
-    with load_recipe(recipe) as model:
+    stem = recipe.stem if entry == "build" else f"{recipe.stem}-{entry}"
+    path = output / (stem + ".glb")
+    with load_recipe(recipe, entry=entry) as model:
         report = export_glb(path, model)
         assert not report["errors"] and not report["warnings"], (recipe, report)
-        assert report["export"]["embedded_textures"] == 3
+        assert report["export"]["embedded_textures"] == textures
         assert report["geometry"]["triangles"] == report["export"]["triangles"] > 0
         actual = report["rigging"]["mounts"]
         assert actual.keys() == mounts.keys(), (recipe, actual)
@@ -71,7 +72,13 @@ def check(output):
     verify(EXAMPLES / "watchtower.py", output, {"Beacon": Matrix.Translation((0, 7.64, 0))})
     winder = Matrix.Translation((0, .068, -.017)) @ Matrix.Rotation(-.32, 4, "Y")
     verify(EXAMPLES / "clockwork_beetle.py", output, {"Winder": winder})
-    print("Verified both lantern palettes, watchtower and clockwork beetle GLB round trips.")
+
+    dining = EXAMPLES / "dining" / "dining.py"
+    verify(dining, output, {}, entry="room")
+    verify(dining, output, {"TableTop": Matrix.Translation((0, .77, 0))}, entry="table", textures=2)
+    verify(dining, output, {}, entry="chair", textures=2)
+    verify(dining, output, {}, entry="lamp")
+    print("Verified both lantern palettes, watchtower, clockwork beetle and dining room GLB round trips.")
 
 
 if __name__ == "__main__":

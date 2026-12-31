@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "name": "晴日餐厅",
+  "assets": {
+    "room": { "path": "Room" },
+    "table": { "path": "Table" },
+    "chair": { "path": "Chair" },
+    "lamp": { "path": "Lamp" }
+  },
+  "nodes": [
+    { "id": "room", "name": "餐厅", "asset": "room" },
+    { "id": "dining", "name": "用餐区", "position": [0.08, 0.015, 0.16], "yaw_deg": -8 },
+    { "id": "table", "name": "胡桃木圆桌", "asset": "table", "parent": "dining" },
+    { "id": "north", "name": "北椅", "asset": "chair", "parent": "dining", "position": [0, 0, 1.02], "yaw_deg": 180 },
+    { "id": "east", "name": "东椅", "asset": "chair", "parent": "dining", "position": [1.02, 0, 0], "yaw_deg": -90 },
+    { "id": "south", "name": "南椅", "asset": "chair", "parent": "dining", "position": [0, 0, -1.02] },
+    { "id": "west", "name": "西椅", "asset": "chair", "parent": "dining", "position": [-1.02, 0, 0], "yaw_deg": 90 },
+    { "id": "lamp", "name": "琥珀台灯", "asset": "lamp", "parent": "table", "parent_mount": "TableTop" }
+  ],
+  "view": { "projection": "orthographic", "lighting": "studio", "floor": false }
+}

@@ -138,6 +138,64 @@ The original build, export and preview commands stay non-interactive.
 ./scripts/agent-art.ps1 view Build/Examples/Lantern/Model.glb
 ```
 
+### Assemble a scene
+
+Run the [dining example](examples/dining/build.ps1) from the checkout root.
+It builds four assets and copies the [layout](examples/dining/dining.scene.json)
+into `Build/Dining/`. The viewer places four chairs from one model and
+attaches a lamp to the table's `TableTop` mount.
+
+```powershell
+./examples/dining/build.ps1
+./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json
+```
+
+Each `view` command takes a static snapshot of the layout and models.
+Edit the copy of the JSON in `Build/Dining/`, rerun only `view` and open the
+new URL to try another layout. To keep changes across builds, edit the
+source layout in `examples/dining/`. Open **场景** to toggle nodes or reset
+their visibility. These changes only affect the page. Press **F** to frame
+the visible objects.
+
+For a smaller scene, save this as `Build/Dining/desk.scene.json` alongside
+the built models and run `./scripts/agent-art.ps1 view Build/Dining/desk.scene.json`.
+
+```json
+{
+  "schema_version": 1,
+  "name": "Reading table",
+  "assets": {
+    "table": { "path": "Table" },
+    "lamp": { "path": "Lamp" }
+  },
+  "nodes": [
+    { "id": "desk", "asset": "table", "yaw_deg": 30 },
+    { "id": "light", "asset": "lamp", "parent": "desk",
+      "parent_mount": "TableTop", "position": [0.2, 0, 0] }
+  ],
+  "view": { "lighting": "warm", "floor": false }
+}
+```
+
+- Use a `*.scene.json` file with `schema_version` 1, an optional display
+  `name`, an `assets` object and a `nodes` array. Each asset `path` points to
+  a self-contained GLB, a successful build directory or a session under
+  the scene directory. Use relative paths without links or junctions.
+  Set an asset's `revision` to pin a session to a positive revision number.
+  Otherwise the viewer uses its current committed revision at startup.
+- Give each node a unique `id` and optionally a display `name`. Reference
+  an `asset` key to place an instance, or omit it to group other nodes.
+  `parent` refers to a node ID in any order. A `parent_mount` uses the
+  named GLB node's position and orientation within that parent's model.
+  Set `"visible": false` to hide a node and its children.
+- Transforms are local to the parent or mount. The defaults are `position`
+  `[0, 0, 0]` in metres, `yaw_deg` 0 and uniform `scale` 1 (must be positive).
+  As in [recipe frames](API.md#frames-and-repetition), +Y is up and positive
+  yaw turns +Z toward +X. The viewer preserves model origins. For furniture,
+  place the origin at the base so Y = 0 rests on the room floor.
+- The optional `view` object supports `lighting` (`studio`, `warm` or `cool`),
+  `floor` (the studio grid, off by default) and `projection` (`orthographic`).
+
 ### Follow a working session
 
 Start the viewer once after the first successful build. Open the URL in
@@ -184,8 +242,8 @@ $viewer.url
   GLB and optional sheet on a random loopback port under a unique path.
   Live links also expose committed revision numbers, messages and times.
   The browser requests resources by revision so an intervening build
-  cannot mix versions. The server checks snapshots on load and holds
-  at most two sets of model bytes. No Blender, Node.js,
+  cannot mix versions. The live session server checks snapshots on load
+  and holds at most two sets of model bytes. No Blender, Node.js,
   external assets or recipe execution are needed to view an export.
   JSON includes `url`, `name`, `revision`, `live`, `process_id` and `idle_seconds`.
   A temporary receipt under `%TEMP%/AgentArt/Viewers` locates a live

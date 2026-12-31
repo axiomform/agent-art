@@ -13,7 +13,7 @@ Elsewhere use the installed `agent-art` command. For a new build environment try
 `agentart.repository` to locate this engine's `API.md`. See
 [environment and failures](references/troubleshooting.md) if unavailable.
 Reading or viewing saved versions needs no Blender or doctor run. For an
-existing GLB or preview-only request go straight to [interactive preview](#interactive-preview).
+existing GLB, scene or preview-only request go straight to [interactive preview](#interactive-preview).
 
 ## Choose the work
 
@@ -86,6 +86,10 @@ $viewer.url
    one-off successful `preview -Glb` or `export` use the output directory.
    A standalone self-contained GLB also works. These links are static.
    Use a session for iterative recipe work.
+4. For a layout of multiple models, follow “Assemble a scene” in the
+   checkout's `DEVELOPMENT.md`. Keep the assets under the scene directory
+   and run `& $aa view ./room.scene.json -Json`. Scene URLs are static even
+   for session assets. Rerun `view` after edits and open the new URL.
 
 If the in-app browser is unavailable, provide the local URL and the PNG.
 If the viewer fails, explain briefly and deliver the valid artifacts anyway.

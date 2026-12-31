@@ -24,6 +24,20 @@ Open the printed URL to rotate the [lantern](examples/arcane_lantern.py).
 The output directory includes `Preview.png`, `Model.glb` and `Report.json`.
 Only run recipes you trust. Blender executes their Python code.
 
+## Assemble a dining room
+
+Build the room, table, chair and lamp once. The [scene file](examples/dining/dining.scene.json)
+places four instances of the chair and attaches the lamp to the tabletop.
+
+```powershell
+./examples/dining/build.ps1
+./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json
+```
+
+Edit the layout in `Build/Dining/dining.scene.json` and run `view` again to
+see the changes without rebuilding the models.
+
+- [Write a scene file](DEVELOPMENT.md#assemble-a-scene)
 - [Choose another example](DEVELOPMENT.md#try-the-modelling-examples)
 - [Write a recipe with the Python API](API.md#build-a-mesh)
 - [Inspect, export or preview a recipe](DEVELOPMENT.md#inspect-export-or-preview-a-recipe)
