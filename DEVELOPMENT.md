@@ -344,6 +344,39 @@ locate the individual PNG. IDs that collide on disk or contain unsafe
 characters get distinct filenames. With `-Json`, the CLI returns the
 manifest and contact sheet paths, output directory and camera records.
 
+### Compare scene captures
+
+For example, rotate the dining group or move a chair in the layout above.
+Keep the same camera IDs and capture the edited scene in a second directory.
+
+```powershell
+./scripts/agent-art.ps1 scene capture $scene -AllCameras -OutputDirectory Build/After
+./scripts/agent-art.ps1 scene compare Build/Before Build/After -OutputDirectory Build/Review -Json
+```
+
+Use two CLI capture directories with their original manifests and PNGs.
+The browser's ZIP is for image delivery. Comparison works offline in
+PowerShell without Node.js, a browser driver, Blender or the original
+scene. It checks PNG dimensions and digests, then pairs views by
+case-sensitive ID regardless of order. `Compare.json` includes the input
+manifests and each comparison's `status`, `changes` and output `file`.
+
+| Status | Meaning |
+|---|---|
+| `unchanged` | Matching settings and identical PNG bytes |
+| `changed` | Matching settings and different PNG bytes |
+| `settings_changed` | Camera, lens, resolution, background, floor, mode, lighting, renderer or viewer build changed |
+| `added` / `removed` | The ID appears in only one capture |
+
+Open `Report.html` locally. Each pair shows A on the left and B on the
+right. For changed images, expand **滑动对比与差异图** to drag a divider
+or highlight visual differences. These controls compare the displayed
+images on a common backdrop, scaled down above 4096 pixels on either
+axis. Use the original PNGs for full resolution or alpha checks. Tiny
+rendering differences can change a digest. Inspect the images before
+attributing a change to the layout. Keep the report, JSON and generated
+images together when sharing a review.
+
 ### Follow a working session
 
 Start the viewer once after the first successful build. Open the URL in

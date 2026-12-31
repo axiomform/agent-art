@@ -91,7 +91,7 @@ function New-SceneCapture($Options, $Scene, $Work, $Output) {
 }
 
 # Publish only complete reviews. Never replace files from an earlier review or
-# remove a caller-owned directory when a capture fails.
+# remove a caller-owned directory when a capture or comparison fails.
 function New-SceneReview($Action, $Options, $Scene) {
     if (!$Options.OutputDirectory) { Stop-Session invalid_argument "scene $Action requires -OutputDirectory." }
     $destination = Get-LocalPath $Options.OutputDirectory
@@ -109,13 +109,22 @@ function New-SceneReview($Action, $Options, $Scene) {
     try {
         $output = New-PlainDirectory (Join-Path $work 'output')
         $result = [ordered]@{ ok = $true; command = $Action; output_directory = $destination }
-        $manifest = New-SceneCapture $Options $Scene $work $output
-        $result.manifest = Join-Path $destination 'Capture.json'
-        $result.contact_sheet = Join-Path $destination 'ContactSheet.png'
-        $result.status = $manifest.status
-        $result.scene = $manifest.scene
-        $result.resolution = $manifest.resolution
-        $result.captures = $manifest.captures
+        if ($Action -eq 'capture') {
+            $manifest = New-SceneCapture $Options $Scene $work $output
+            $result.manifest = Join-Path $destination 'Capture.json'
+            $result.contact_sheet = Join-Path $destination 'ContactSheet.png'
+            $result.status = $manifest.status
+            $result.scene = $manifest.scene
+            $result.resolution = $manifest.resolution
+            $result.captures = $manifest.captures
+        } else {
+            $before = Get-LocalPath $Options.SessionPath
+            $after = Get-LocalPath $Options.First
+            $manifest = Compare-SceneCaptures $before $after $output
+            $result.manifest = Join-Path $destination 'Compare.json'
+            $result.report = Join-Path $destination 'Report.html'
+            $result.comparisons = $manifest.comparisons
+        }
         if ([IO.Directory]::Exists($destination)) {
             foreach ($file in [IO.Directory]::GetFiles($output)) {
                 [IO.File]::Move($file, (Join-Path $destination ([IO.Path]::GetFileName($file))))

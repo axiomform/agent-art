@@ -12,9 +12,10 @@ try {
         validate = @()
         cameras = @()
         capture = 'Camera','AllCameras','Width','Height','Mode','Background','OutputDirectory'
+        compare = 'First','OutputDirectory'
     }
     if (!$parameters.ContainsKey($action)) {
-        Stop-Session invalid_argument 'Expected scene validate, cameras or capture.'
+        Stop-Session invalid_argument 'Expected scene validate, cameras, capture or compare.'
     }
     foreach ($key in $Options.Keys) {
         if ($key -notin 'Command','Target','SessionPath','Json' -and $key -notin $parameters[$action] -and
@@ -23,9 +24,13 @@ try {
         }
     }
     $path = Get-LocalPath $Options.SessionPath
-    if ($action -eq 'capture') {
+    if ($action -in 'capture','compare') {
         . "$PSScriptRoot/images.ps1"
         . "$PSScriptRoot/review.ps1"
+        if ($action -eq 'compare') {
+            . "$PSScriptRoot/compare.ps1"
+            return New-SceneReview $action $Options $null
+        }
     }
     if (!$path.EndsWith('.scene.json', [StringComparison]::OrdinalIgnoreCase) -or [IO.Directory]::Exists($path)) {
         Stop-Session invalid_argument 'Expected a *.scene.json file.'

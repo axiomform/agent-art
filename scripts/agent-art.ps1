@@ -26,6 +26,8 @@ Manage creative sessions, build recipes or view a finished model.
 ./scripts/agent-art.ps1 view ./room.scene.json -Camera entrance
 .EXAMPLE
 ./scripts/agent-art.ps1 scene capture ./room.scene.json -AllCameras -OutputDirectory ./Build/Before
+.EXAMPLE
+./scripts/agent-art.ps1 scene compare ./Build/Before ./Build/After -OutputDirectory ./Build/Review
 #>
 [CmdletBinding()]
 param(
@@ -91,6 +93,7 @@ if ($Command -in 'view','scene') {
     elseif ($result.command -eq 'capture') {
         "$($result.captures.Count) views ($($result.status)) - $($result.contact_sheet)"
     }
+    elseif ($result.command -eq 'compare') { $result.report }
     elseif ($result.command -eq 'cameras') {
         if (!$result.cameras.Count) { 'No named cameras.' }
         foreach ($item in $result.cameras) {

@@ -103,7 +103,9 @@ $viewer.url
 6. For fixed review images, use
    `& $aa scene capture $path -AllCameras -OutputDirectory $before -Json`
    or select one with `-Camera $id`. Use a fresh directory for each run.
-   Inspect the contact sheet and relevant PNGs.
+   Inspect the contact sheet and relevant PNGs. After edits, capture to
+   `$after` and run `& $aa scene compare $before $after -OutputDirectory $review -Json`.
+   Check `settings_changed` before attributing differences to layout edits.
    See “Capture a scene” in `DEVELOPMENT.md` for optional browser dependencies.
 
 If the in-app browser is unavailable, provide the local URL and the PNG.

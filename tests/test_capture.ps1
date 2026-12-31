@@ -35,18 +35,33 @@ function Invoke-ReviewTest($Action, $Directory) {
     if ($LASTEXITCODE -or !$result.ok -or $result.command -ne $Action) {
         throw "Failed scene $Action $args. $($result.error)"
     }
-    $manifest = 'Capture.json'
+    $manifest = if ($Action -eq 'capture') { 'Capture.json' } else { 'Compare.json' }
     Get-Content -LiteralPath (Join-Path $Directory $manifest) -Raw | ConvertFrom-Json
 }
 
 function Test-ReviewError($Code) {
     $result = & $aa scene @args -OutputDirectory "$temp/rejected" -Json | ConvertFrom-Json
     if (!$LASTEXITCODE -or $result.ok -or $result.code -ne $Code -or
-        (Test-Path -LiteralPath "$temp/rejected/Capture.json")) {
+        (Test-Path -LiteralPath "$temp/rejected/Capture.json") -or (Test-Path -LiteralPath "$temp/rejected/Compare.json")) {
         throw "Expected $Code for scene $args. Got $result."
     }
 }
 
+function Test-Comparison($Review, $Camera, $Status, $Folder = 'diff') {
+    $found = @($Review.comparisons | Where-Object camera -CEQ $Camera)
+    if ($found.Count -ne 1 -or $found[0].status -cne $Status) {
+        throw "Expected $Status for '$Camera'. Got $found."
+    }
+    if ($Status -eq 'settings_changed' -and !$found[0].changes.Count) {
+        throw "Missing the reason why '$Camera' cannot be compared."
+    }
+    if ($Status -in 'changed','unchanged','settings_changed') {
+        $pair = [Drawing.Bitmap]::new((Join-Path "$temp/$Folder" $found[0].file))
+        try {
+            if ($pair.Width -lt 2 * 320 -or $pair.Height -lt 240) { throw "Missing views in '$Camera'." }
+        } finally { $pair.Dispose() }
+    }
+}
 
 try {
     $null = [IO.Directory]::CreateDirectory($temp)
@@ -96,6 +111,9 @@ try {
         $one.captures[0].sha256 -ne $before.captures[1].sha256) {
         throw 'The default view changed when rendered after an orthographic camera.'
     }
+    $same = Invoke-ReviewTest compare "$temp/comparison" "$temp/before" "$temp/default"
+    Test-Comparison $same Front unchanged comparison
+
     $custom = Invoke-ReviewTest capture "$temp/custom" $sceneFile -Camera front -Width 384 -Height 216 -Background transparent -Mode clay
     $image = [Drawing.Bitmap]::new("$temp/custom/$($custom.captures[0].file)")
     try {
@@ -133,7 +151,36 @@ try {
         }
     }
 
-    Write-Host 'Verified named, default and batch scene captures, frozen assets, pixel output and rejected inputs.'
+    $mixed = Invoke-ReviewTest compare "$temp/mixed" "$temp/before" "$temp/custom"
+    Test-Comparison $mixed front settings_changed mixed
+    $changes = ($mixed.comparisons | Where-Object camera -CEQ 'front').changes
+    foreach ($field in 'resolution','mode','background') {
+        if ($field -notin $changes) { throw "Missing comparison warning for '$field'." }
+    }
+
+    # Move the triangle, change just one camera and reorder the survivors.
+    $scene.nodes[0].position = @(0.8,0,0)
+    $ortho.ortho_height = 5
+    $scene.view.cameras = @($front, @{ id = 'new'; target = @(0,0,0); position = @(0,0,-6) }, $ortho, $special)
+    $scene | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $sceneFile
+    $null = Invoke-ReviewTest capture "$temp/after" $sceneFile -AllCameras
+    $review = Invoke-ReviewTest compare "$temp/diff" "$temp/before" "$temp/after"
+    if ($review.comparisons.Count -ne 5 -or [IO.File]::ReadAllText("$temp/diff/Report.html").Contains($special.name)) {
+        throw 'Missing comparisons or unsafe camera name in report.'
+    }
+    Test-Comparison $review Front changed
+    Test-Comparison $review front settings_changed
+    Test-Comparison $review $special.id changed
+    Test-Comparison $review ContactSheet removed
+    Test-Comparison $review new added
+
+    $one.captures[0].file = '../before/' + $before.captures[1].file
+    $one | ConvertTo-Json -Depth 12 | Set-Content -LiteralPath "$temp/default/Capture.json"
+    Test-ReviewError invalid_capture compare "$temp/default" "$temp/after"
+    # A different, valid PNG of the same dimensions should fail the digest check.
+    [IO.File]::Copy("$temp/before/$($before.captures[1].file)", "$temp/before/$($before.captures[0].file)", $true)
+    Test-ReviewError invalid_capture compare "$temp/before" "$temp/after"
+    Write-Host 'Verified named, default and batch scene captures, pixel output, comparison reports and rejected inputs.'
 } finally {
     if ([IO.Directory]::Exists($temp) -and [IO.Path]::GetDirectoryName($temp) -eq $build -and
         [IO.Path]::GetFileName($temp) -match '^CaptureTest-[a-f0-9]{32}$') {
