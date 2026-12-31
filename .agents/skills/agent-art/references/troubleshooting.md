@@ -17,3 +17,29 @@
   a build, compare its source with the frozen version before editing again.
   On a damaged snapshot inspect history for a healthy version and preserve
   unbuilt work with `restore -Backup`. Don't bypass verification.
+
+## Scene and viewer
+
+- If the tab looks stale, run `& $aa scene validate $scene -Json` on the
+  displayed file. A failed refresh leaves the last working scene visible.
+  Check the active layout path, asset `revision` pins and each followed
+  session's `current` and `last_attempt`. A restore can change `current`.
+- For `unsafe_path` or `not_found`, check relative paths under the scene
+  directory, missing builds and requested revisions. For attachment errors,
+  verify the exact mount name exists only once in the parent GLB.
+- If synchronization pauses, finish the drag and apply or resolve pending
+  numeric input. Export the [layout patch](scenes.md#preserve-interactive-changes)
+  before any reset. Reconcile a conflicting file with the user's changes.
+  Asset rebuilds alone preserve applied local edits.
+
+## Capture and comparison
+
+- `scene capture` needs Node.js 22.14+, Playwright Core and a local WebGL 2
+  browser on Windows. For `capture_unavailable`, check the selected checkout's
+  `viewer` dependencies. In a fresh checkout `npm ci --prefix viewer` installs
+  them from the repository root. Add `--omit=dev` for capture only. Select
+  a Chromium executable with `$env:AGENT_ART_BROWSER` if needed. The shipped
+  viewer can export PNGs and ZIPs without this setup.
+- Use fresh output directories. For `invalid_capture` check that each input
+  has its original `Capture.json` and matching unmodified PNGs. Recover the
+  original set or recapture a reproducible version. Preserve earlier results.

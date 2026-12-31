@@ -1,4 +1,4 @@
 interface:
   display_name: "agent-art"
-  short_description: "Create, review and revise procedural 3D models"
-  default_prompt: "Use $agent-art to create a 3D model, review its rendered views, open the interactive preview in Codex and deliver a GLB with editable source."
+  short_description: "Create, edit and review 3D models and scenes"
+  default_prompt: "Use $agent-art to build or revise a 3D model or scene, review it in the interactive preview and deliver the editable source with key views."

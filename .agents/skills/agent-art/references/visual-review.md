@@ -10,7 +10,7 @@ visible against the brief and use the report to test quantitative constraints.
 - Check contrast between materials and the placement of UV artwork. For
   distracting surfaces try `session build $s -Clay -Json`. This makes a new
   revision with matte images and a colored GLB. Restore the intended material
-  for delivery. For maps try `-Layout overview -Reframe`.
+  for delivery. For a map built as one model try `-Layout overview -Reframe`.
 - Check dimensions in metres, mount positions and warnings. Source vertices
   and exported vertices differ at hard edges and UV seams. Clean topology
   alone says little about fit, intersections or aesthetics.
@@ -18,9 +18,19 @@ visible against the brief and use the report to test quantitative constraints.
   edits. Use the inherited frame to show a size change. Use `-Reframe` if the
   model no longer fits, then compare only with compatible framing.
 
+When an asset belongs to a scene, [check the assembly](scene-review.md) at the
+intended viewing distance. Verify scale, contact with nearby surfaces and
+mounts, and the silhouette against its surroundings. Inspect several
+instances after changing a shared model. If just one instance obstructs
+a view, consider its placement before changing the shared geometry.
+
+## Compare model revisions
+
+Use revision numbers from the same working session for `$before` and `$after`.
+
 ```powershell
 $diff = & $aa session compare $s $before $after -Json | ConvertFrom-Json
-if (!$diff.ok) { throw $diff.error }
+if ($LASTEXITCODE -or !$diff.ok) { throw $diff.error }
 $diff.preview
 $diff.comparison.framing
 $diff.comparison.materials.textures
