@@ -1,6 +1,8 @@
 import type { Vector3 } from 'three'
 import { dimensionsLabel } from './framing.ts'
 import type { SceneDocument, SceneRow } from './scene.ts'
+import type { SceneEditor } from './editor.ts'
+import type { Pose } from './transforms.ts'
 
 const element = (id: string) => document.getElementById(id)!
 const button = (id: string) => element(id) as HTMLButtonElement
@@ -12,10 +14,22 @@ const isolate = button('isolate-selection')
 const reset = button('reset-visibility')
 const narrow = matchMedia('(max-width: 899px)')
 
-export function sidebar(active?: 'scene' | 'camera') {
-  for (const id of ['scene', 'camera']) {
+type Sidebar = 'scene' | 'camera' | 'edit' | 'guides'
+const listeners = new Map<Sidebar, (open: boolean) => void>()
+export function toolPanel(id: 'edit' | 'guides', onToggle: (open: boolean) => void) {
+  listeners.set(id, onToggle)
+  const toggle = button(id + '-toggle')
+  toggle.hidden = false
+  toggle.onclick = () => sidebar(element(id + '-panel').hidden ? id : undefined)
+  button('close-' + id).onclick = () => sidebar()
+}
+
+export function sidebar(active?: Sidebar) {
+  for (const id of ['scene', 'camera', 'edit', 'guides'] as const) {
+    if (element(id + '-panel').hidden === (id !== active)) continue
     element(id + '-panel').hidden = id !== active
     button(id + '-toggle').setAttribute('aria-expanded', String(id === active))
+    listeners.get(id)?.(id === active)
   }
 }
 
@@ -29,27 +43,32 @@ let selectedId: string | undefined
 function isolateRow(rows: SceneRow[], row: SceneRow) {
   const { parent, group } = row
   const target = group.parent!
-  const local = group.matrix.clone()
   for (const other of rows) if (!other.parent && other !== row) other.group.visible = false
   if (parent) {
-    rows[0].group.parent!.attach(group)
+    // A rotated child of a non-uniformly scaled parent can have world shear.
+    // Leave its local TRS intact and use the full matrix during isolation.
+    group.updateWorldMatrix(true, false)
+    group.matrixAutoUpdate = false
+    group.matrix.copy(group.matrixWorld)
+    rows[0].group.parent!.add(group)
     row.parent = undefined
   }
   return () => {
     if (parent) {
       target.add(group)
-      local.decompose(group.position, group.quaternion, group.scale)
+      group.matrixAutoUpdate = true
+      group.updateMatrix()
       row.parent = parent
     }
     for (const { node, group } of rows) group.visible = visibility.get(node.id) ?? node.visible ?? true
   }
 }
 
-function info(doc: SceneDocument, row?: SceneRow, extent?: Vector3) {
+function info(doc: SceneDocument, row?: SceneRow, extent?: Vector3, pose?: Pose) {
   const list = element('node-info')
   list.replaceChildren()
   list.hidden = !row
-  if (!row) return
+  if (!row || !pose) return
   const { node } = row
   function add(title: string, text: string) {
     const key = document.createElement('dt')
@@ -64,13 +83,16 @@ function info(doc: SceneDocument, row?: SceneRow, extent?: Vector3) {
     add('模型', node.asset + (revision ? ' · R' + revision : ''))
   }
   if (node.parent_mount) add('挂点', node.parent_mount)
-  add('局部位置', (node.position ?? [0, 0, 0]).join(', ') + ' m')
-  add('旋转 / 缩放', (node.yaw_deg ?? 0) + '° / ' + (node.scale ?? 1) + '×')
+  const triple = (v: number[]) => v.map(n => Number(n.toPrecision(6))).join(', ')
+  add('局部位置', triple(pose.position) + ' m')
+  add('旋转 XYZ', triple(pose.rotation_deg) + ' °')
+  add('缩放 XYZ', triple(pose.scale))
   if (extent) add('可见尺寸', dimensionsLabel(extent.toArray()))
 }
 
 export function scenePanel(doc: SceneDocument, rows: SceneRow[], changed: () => void,
-  stage: { highlight(row?: SceneRow): Vector3 | undefined, focus(row: SceneRow): void, isLocked(): boolean }) {
+  stage: { highlight(row?: SceneRow): Vector3 | undefined, focus(row: SceneRow): void, isLocked(): boolean,
+    editor?: SceneEditor }) {
   toggle.hidden = false
   const viewport = element('viewport')
   viewport.setAttribute('aria-label', '三维场景。单击选择，双击聚焦，左键旋转，右键平移，滚轮缩放')
@@ -144,7 +166,8 @@ export function scenePanel(doc: SceneDocument, rows: SceneRow[], changed: () => 
     element('selection').hidden = !selected
     element('selected-name').textContent = selected?.node.name ?? selectedId ?? ''
     const extent = stage.highlight(selected)
-    info(doc, selected, extent)
+    const pose = stage.editor!.select(selected, !!restore)
+    info(doc, selected, extent, pose)
     focus.disabled = !extent || stage.isLocked()
     isolate.disabled = !extent
     isolate.setAttribute('aria-pressed', String(!!restore))
@@ -169,10 +192,12 @@ export function scenePanel(doc: SceneDocument, rows: SceneRow[], changed: () => 
   button('close-scene').onclick = () => sidebar()
   button('selected-name').onclick = () => { sidebar('scene'); pick(selected) }
   button('clear-selection').onclick = () => pick()
-  viewport.onpointerdown = () => { if (narrow.matches) sidebar() }
+  viewport.onpointerdown = () => {
+    if (narrow.matches && (!panel.hidden || !element('camera-panel').hidden)) sidebar()
+  }
   document.onkeydown = event => {
-    if (event.key !== 'Escape' || document.querySelector('dialog[open]')) return
-    if (!panel.hidden || !element('camera-panel').hidden) sidebar()
+    if (event.defaultPrevented || event.key !== 'Escape' || document.querySelector('dialog[open]')) return
+    if (document.querySelector('aside:not([hidden])')) sidebar()
     else pick()
   }
   focus.onclick = () => {
@@ -197,5 +222,5 @@ export function scenePanel(doc: SceneDocument, rows: SceneRow[], changed: () => 
   }
   sync()
   tree.scrollTop = scroll
-  return pick
+  return { pick, sync }
 }

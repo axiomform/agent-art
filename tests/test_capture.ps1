@@ -84,6 +84,22 @@ try {
         }
     }
     $scene | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $sceneFile
+    # The editor exercises the interactive bundle and publishes one real
+    # patch. Give it a separate copy so capture comparisons keep the baseline.
+    $editFile = Join-Path $temp 'Edit.scene.json'
+    $editable = $scene.Clone()
+    $editable.guides = @(@{ id = 'range'; type = 'circle'; center = @(0,0,0); radius = 1 })
+    $editable | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $editFile
+    $viewer = & $aa view $editFile -Camera front -Json | ConvertFrom-Json
+    if (!$viewer.ok) { throw $viewer.error }
+    $listener = [Diagnostics.Process]::GetProcessById($viewer.process_id)
+    try {
+        & node "$PSScriptRoot/../viewer/tests/editor.browser.mjs" $viewer.url $editFile $aa
+        if ($LASTEXITCODE) { throw 'Interactive layout editing failed.' }
+    } finally {
+        if (!$listener.HasExited) { $listener.Kill(); $listener.WaitForExit() }
+        $listener.Dispose()
+    }
     Test-ReviewError invalid_argument capture $sceneFile -Camera FRONT
     Test-ReviewError invalid_argument capture $sceneFile -Camera Front -AllCameras
     Test-ReviewError invalid_argument capture $sceneFile -Width 320

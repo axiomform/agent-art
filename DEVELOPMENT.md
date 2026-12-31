@@ -201,6 +201,10 @@ the built models and run `./scripts/agent-art.ps1 view Build/Dining/desk.scene.j
   Set `"visible": false` to hide a node and its children.
 - Transforms are local to the parent or mount. The defaults are `position`
   `[0, 0, 0]` in metres, `yaw_deg` 0 and uniform `scale` 1 (must be positive).
+  For full rotation use `"rotation_deg": [8, 30, -5]` in place of `yaw_deg`.
+  Components are X, Y, Z degrees in intrinsic YXZ order. For example,
+  `[0, 30, 0]` matches `"yaw_deg": 30`. Use `"scale": [1.2, 0.85, 1.4]`
+  for independent positive X, Y and Z factors. Scale acts before rotation.
   As in [recipe frames](API.md#frames-and-repetition), +Y is up and positive
   yaw turns +Z toward +X. The viewer preserves model origins. For furniture,
   place the origin at the base so Y = 0 rests on the room floor.
@@ -224,6 +228,82 @@ camera also survives a same-tab reload when session storage is enabled.
 Only the resolved manifest, status and registered asset snapshots are
 served alongside the UI. During a transition the previous layout's GLBs
 remain available for requests already in flight.
+
+### Edit a layout
+
+Open **编辑** in a scene tab. Pick an object in the viewport or choose any
+node, including groups and mounted children, in the dropdown. Close the
+panel to resume browsing with the changes still visible. Exit isolation
+before editing. A locked camera stays locked while handles are active.
+
+- Drag the handles to move (**W**), rotate (**E**) or scale (**R**).
+  Choose world or local axes for movement and rotation. Scaling always
+  uses local axes. The snap menu sets increments in metres, degrees or
+  scale factors for the active tool. **Esc** cancels a drag.
+- For precise edits, enter the local values relative to the parent or
+  mount and press **应用参数**. **还原节点** restores that node's file
+  transform. Undo with **Ctrl+Z**, redo with **Ctrl+Shift+Z** or **Ctrl+Y**.
+  Each completed drag or applied form is one edit. **全部还原** discards
+  the entire draft, including undo history.
+- **导出布局变更** downloads `layout.patch.json`. Export before reloading or
+  closing the tab. The patch contains the original file's `source_sha256`,
+  `schema_version` 1 and a `changes` array. Each entry contains a case-sensitive
+  node `id` and only the changed transform fields. Camera, visibility,
+  selection, isolation and measurement tools do not change the layout.
+
+For a generated map, use the changes to update the generator or its
+source data. The next build can overwrite a generated scene, including
+the [dining example](examples/dining/build.ps1). For a hand-authored
+scene, apply the patch to the exact file used to make it.
+
+```powershell
+$scene = './Build/Dining/dining.scene.json'
+$patch = Join-Path $HOME 'Downloads/layout.patch.json'
+./scripts/agent-art.ps1 scene apply $scene -Patch $patch -Json
+./scripts/agent-art.ps1 scene validate $scene -Json
+```
+
+`scene apply` validates the patch and the resulting scene, rechecks the
+SHA-256 of the source bytes and atomically replaces the scene with
+reformatted JSON. Even a whitespace edit changes the digest. A stale
+patch returns `scene_changed` and leaves the file untouched. Reconcile
+changes with the current source before creating a new patch.
+
+Asset rebuilds retain applied local edits. If the layout changes on disk
+while edits are pending, the tab pauses synchronization until you apply
+or reset any numeric input and resolve conflicting edits. Export your
+draft before discarding local changes to load a conflicting version.
+When the file includes all edited poses, the tab resumes automatically.
+Interactive screenshots include applied edits. CLI captures use the
+scene on disk.
+
+### Measure a scene
+
+Open **测量** and pick a visible model surface with **取坐标**. Use
+**两点测距** for the straight-line distance, horizontal XZ distance and
+signed height difference (B minus A), or **半径圆** for a horizontal ring
+through a chosen centre height. **世界网格** draws an additional grid at
+Y = 0 with 0.5, 1, 5 or 10 metre spacing. It covers up to 2048 cells per
+axis around the layout and is independent of the studio floor.
+
+**复制坐标** copies a world point in scene coordinates. **复制标记 JSON**
+copies a finished circle or distance. To keep a measurement across
+reloads, add it to the optional top-level `guides` array in the source.
+Use unique IDs, optional display names, positive radii and distinct
+distance endpoints. The following fragment shows both guide types.
+
+```json
+{
+  "guides": [
+    { "id": "reach", "name": "Range", "type": "circle", "center": [0, 0, -2.5], "radius": 6 },
+    { "id": "gap", "type": "distance", "from": [0, 0, -2.5], "to": [0, 0.4, 2.5] }
+  ]
+}
+```
+
+Guides stay at world coordinates as objects move. Toggle file guides
+independently of the current measurement. Picking, framing, scene
+statistics and screenshots exclude guides, the metric grid and handles.
 
 ### Review a scene from named cameras
 
@@ -449,13 +529,14 @@ pwsh -File tests/test_viewer.ps1
 pwsh -File tests/test_capture.ps1
 ```
 
-The Node tests exercise projection, framing, picking, camera persistence,
-history selection, resource reuse and out-of-order loads.
+The Node tests exercise projection, framing, picking, transforms, edit
+history, measurements, camera persistence, resource reuse and out-of-order loads.
 The [CLI tests](tests/test_viewer.ps1) exercise real builds, live scenes
 with multiple sessions, failures, restores, URL reuse, expiry and HTTP route isolation
 as part of `scripts/verify.ps1`.
 The optional [capture tests](tests/test_capture.ps1) use a generated GLB
-and a real headless browser. Run `pwsh -File scripts/verify.ps1 -Capture`
+and a real headless browser. They also [drag a handle, measure the model
+and apply an exported patch](viewer/tests/editor.browser.mjs). Run `pwsh -File scripts/verify.ps1 -Capture`
 to include them in the full suite.
 
 ## Continue a creative session

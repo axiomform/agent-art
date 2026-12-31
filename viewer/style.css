@@ -76,7 +76,8 @@ header button { order: 1; flex: none; padding: 0 9px; }
 #selection { order: 1; gap: 2px; background: #232831; border-radius: 8px; }
 #selection button { padding: 0 8px; }
 #selected-name { display: block; max-width: min(17vw, 190px); overflow: hidden; text-overflow: ellipsis; color: var(--green); }
-#scene-toggle, #camera-toggle { color: var(--green); box-shadow: inset 0 0 0 1px #36605d; }
+header button[aria-expanded] { color: var(--green); box-shadow: inset 0 0 0 1px #36605d; }
+#edit-toggle.dirty::after { content: ""; width: 6px; height: 6px; background: #ffc175; border-radius: 50%; }
 #camera-toggle span { max-width: min(17vw, 175px); overflow: hidden; text-overflow: ellipsis; }
 header button[aria-expanded="true"] { background: #21433f; }
 header button[aria-expanded]:hover { background: #29534e; }
@@ -111,8 +112,8 @@ aside {
   max-height: 49%; overflow: auto; border-top: 1px solid var(--line); font-size: 12px; user-select: text; }
 #node-info dt { color: var(--muted); }
 #node-info dd { text-align: right; margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
-#camera-panel { width: min(312px, 94vw); }
-#close-camera { margin-left: auto; }
+#camera-panel, #edit-panel, #guides-panel { width: min(312px, 94vw); }
+#close-camera, #close-edit, #close-guides { margin-left: auto; }
 .camera-body { overflow: auto; scrollbar-width: thin; }
 .camera-section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px; border-bottom: 1px solid var(--line); }
 .camera-row, #save-camera { display: flex; align-items: center; gap: 7px; }
@@ -148,6 +149,18 @@ aside {
 .camera-vector { color: var(--muted); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px 6px; }
 .camera-vector span { grid-column: 1 / -1; }
 #camera-editor .camera-vector input { width: calc(100% - 14px); padding: 0 5px; }
+#edit-count { color: var(--muted); font-size: 12px; }
+#edit-form .camera-vector input { width: 100%; padding: 0 4px; appearance: textfield; text-align: right; color: #f2f5f8; }
+#edit-form .camera-vector input::-webkit-inner-spin-button { appearance: none; }
+#edit-form label { gap: 4px; }
+#edit-form label:nth-of-type(1) { color: #ff9998; }
+#edit-form label:nth-of-type(2) { color: #a4e4ac; }
+#edit-form label:nth-of-type(3) { color: #9fc7ff; }
+#edit-modes button[aria-pressed="true"], #export-edits:enabled {
+  background: #21433f; color: var(--green); border-color: #36605d;
+}
+#edit-status { color: #ffd7a2; user-select: text; }
+#edit-space { flex: .8; }
 #history, #revisions { display: flex; gap: 9px; align-items: center; }
 #history { padding: 7px 20px; border-bottom: 1px solid var(--line); background: #1a1d23; }
 #revisions { flex: 1; min-width: 0; }
@@ -181,6 +194,7 @@ main[data-background="black"] { background: #090a0c; }
 #stage.split:not(.stacked)::after { top: 0; bottom: 0; left: var(--division); width: 1px; }
 #stage.split.stacked::after { top: var(--division); height: 1px; left: 0; right: 0; }
 #markers { inset: 0; overflow: hidden; }
+#stage.moving #markers { visibility: hidden; }
 #markers span { position: absolute; transform: translate(0, -50%); font: 12px/1.5 Consolas, monospace;
   padding: 1px 7px 1px 11px; border-radius: 5px; color: #f3fffc; background: #0c2a2be0;
   max-width: 40%; overflow-wrap: anywhere; }
@@ -288,11 +302,39 @@ dialog button:hover { background: #303944; }
   #images { flex-direction: column; align-items: center; }
   #images figure:not(:only-child) img { max-width: 90vw; max-height: 39dvh; }
 }
+@media (max-width: 1210px) {
+  header:has(#selection:not([hidden])) #selection span { display: none; }
+  header:has(#selection:not([hidden])) #camera-toggle span { max-width: 115px; }
+}
+@media (max-width: 1030px) {
+  header:has(#selection:not([hidden])) #mounts span, header:has(#selection:not([hidden])) strong { display: none; }
+  #camera-toggle span { max-width: 115px; }
+  header { gap: 6px; padding-inline: 12px; }
+}
 @media (max-width: 899px) {
   aside { position: absolute; grid-column: 1 / -1; grid-row: 2 / 3; inset: 0 0 0 auto; z-index: 2; box-shadow: -6px 0 24px #0003; }
   #camera-toggle span { max-width: 90px; }
   #selection span { display: none; }
   header:has(#selection:not([hidden])) strong { display: none; }
+}
+@media (min-width: 641px) and (max-width: 899px) {
+  #edit-panel, #guides-panel { position: static; grid-area: 2 / 2; width: 280px; }
+  body:has(:is(#edit-panel, #guides-panel):not([hidden])) main .panel button { padding-inline: 6px; }
+  body:has(:is(#edit-panel, #guides-panel):not([hidden])) #appearance { flex-direction: column; }
+  body:has(:is(#edit-panel, #guides-panel):not([hidden])) :is(#axes, #views svg) { display: none; }
+}
+@media (max-width: 855px) {
+  header:has(#selection:not([hidden])) button[aria-expanded] span, #mounts span { display: none; }
+}
+@media (max-width: 640px) {
+  header button[aria-expanded] span { display: none; }
+  body:has(:is(#edit-panel, #guides-panel):not([hidden])) {
+    grid-template-rows: auto minmax(250px, 1fr) min(36dvh, 290px) auto;
+  }
+  #edit-panel, #guides-panel { position: static; grid-area: 3 / 1 / 4 / -1; width: auto; border: none; border-top: 1px solid var(--line); }
+  #edit-panel .scene-heading, #guides-panel .scene-heading { padding-block: 3px; }
+  header:has(#selection:not([hidden])) h1 { display: none; }
+  header:has(#selection:not([hidden])) button { padding-inline: 6px; }
 }
 @media (max-width: 810px) {
   .hint { display: none; }
@@ -307,7 +349,7 @@ dialog button:hover { background: #303944; }
   strong, #sheet span, #mounts span, #scene-toggle span, #camera-toggle span, #axes { display: none; }
   header:has(#selection:not([hidden])) h1 { display: none; }
   #selection button { padding: 0 6px; }
-  #selected-name { max-width: calc(100vw - 338px); }
+  #selected-name { max-width: calc(100vw - 365px); }
   h1 { margin: 0; border: none; padding: 0; }
   #sheet, header button { padding: 0 8px; }
   .panel { padding: 3px; border-radius: 10px; }
@@ -328,9 +370,13 @@ dialog button:hover { background: #303944; }
   #environment { margin: 0; padding: 0; height: auto; border: none; }
   footer { font-size: 11px; }
 }
-@media (max-width: 365px) {
+@media (max-width: 432px) {
   header:has(#selection:not([hidden])) .logo { display: none; }
-  #selected-name { max-width: calc(100vw - 292px); }
+  header:has(#selection:not([hidden])) { gap: 4px; padding-inline: 6px; }
+  header:has(#selection:not([hidden])) button, #selection button { padding-inline: 4px; gap: 3px; }
+  #selected-name { max-width: calc(100vw - 298px); }
+}
+@media (max-width: 365px) {
   .panel button { padding: 0 7px; gap: 4px; }
   #views svg { display: none; }
   footer { gap: 3px 7px; padding: 7px 8px; }
@@ -345,3 +391,24 @@ dialog button:hover { background: #303944; }
   .panel { padding: 2px; }
   .panel button, select { height: 30px; }
 }
+
+#guides .camera-row button[aria-pressed=true] { color: var(--green); background: #21433f; border-color: #36605d; }
+#guide-radius { text-align: right; }
+#guide-readout { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 8px 12px; margin: 0;
+  font-variant-numeric: tabular-nums; user-select: text; }
+#guide-readout dt { color: var(--muted); }
+#guide-readout dd { text-align: right; overflow-wrap: anywhere; margin: 0; }
+#guide-readout:empty, #guide-status:empty { display: none; }
+#guides #guide-status { color: var(--green); }
+#guide-status textarea { display: block; width: 100%; height: 90px; }
+#stage.guide-picking canvas { cursor: crosshair; }
+.guide-overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.guide-overlay span {
+  position: absolute; transform: translate(-50%, -50%); max-width: 50%; overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; font: 12px/1.5 system-ui; font-variant-numeric: tabular-nums;
+  background: #122e32ed; color: #a9f7e7; padding: 1px 6px; border-radius: 5px;
+}
+.guide-overlay .draft { color: #ffdfae; background: #38291bee; }
+.guide-overlay .pin { transform: translate(-50%, calc(-100% - 7px)); overflow: visible; }
+.guide-overlay .pin::after { content: ""; position: absolute; bottom: -11px; left: calc(50% - 4px);
+  width: 8px; height: 8px; border-radius: 50%; background: #ffd38c; box-shadow: 0 0 0 2px #38291b; }

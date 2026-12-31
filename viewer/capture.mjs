@@ -1,30 +1,19 @@
 // A fresh headless page for a whole frozen scene. Every request is intercepted
 // in-process, so the driver never starts or polls the user's live viewer.
 import { createHash } from 'node:crypto'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { gunzipSync } from 'node:zlib'
-import { chromium } from 'playwright-core'
+import { openBrowser } from './browser.mjs'
 
 const [work, output] = process.argv.slice(2)
 const sha256 = bytes => createHash('sha256').update(bytes).digest('hex').toUpperCase()
-
-function browserPath() {
-  if (process.env.AGENT_ART_BROWSER) return process.env.AGENT_ART_BROWSER
-  for (const relative of ['Microsoft/Edge/Application/msedge.exe', 'Google/Chrome/Application/chrome.exe']) {
-    for (const root of [process.env['ProgramFiles(x86)'], process.env.ProgramFiles, process.env.LOCALAPPDATA]) {
-      if (root && existsSync(join(root, relative))) return join(root, relative)
-    }
-  }
-  if (existsSync(chromium.executablePath())) return chromium.executablePath()
-  throw new Error('Install Edge or Chrome, or set AGENT_ART_BROWSER to a Chromium executable.')
-}
 
 async function capture() {
   const request = JSON.parse(readFileSync(join(work, 'request.json'), 'utf8'))
   const script = gunzipSync(readFileSync(new URL('./dist/viewer.js.gz', import.meta.url)))
   request.viewer_sha256 = sha256(script)
-  const browser = await chromium.launch({ executablePath: browserPath(), chromiumSandbox: true, headless: true })
+  const browser = await openBrowser()
   try {
     const page = await browser.newPage({ serviceWorkers: 'block' })
     const base = 'http://127.0.0.1/'

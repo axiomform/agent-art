@@ -1,19 +1,18 @@
-import { Box3, Group, type Material, MathUtils, Mesh, Object3D, type RenderItem, Vector3 } from 'three'
+import { Box3, Group, type Material, Mesh, Object3D, type RenderItem, Vector3 } from 'three'
 import { loadGlb, preview, release } from './assets.ts'
+import type { SceneGuide } from './guides.ts'
 import type { CameraSettings } from './presets.ts'
 import { directions, measure } from './framing.ts'
 import type { ModelInfo } from './session.ts'
 import type { Lighting } from './studio.ts'
+import { applyTransform, type NodeTransform } from './transforms.ts'
 
-interface SceneNode {
+interface SceneNode extends NodeTransform {
   id: string
   name?: string
   asset?: string
   parent?: string
   parent_mount?: string
-  position?: [number, number, number]
-  yaw_deg?: number
-  scale?: number
   visible?: boolean
 }
 
@@ -25,6 +24,8 @@ export interface SceneDocument {
   live: boolean
   version: string
   scene_id: string
+  source_sha256: string
+  guides?: SceneGuide[]
   assets: Record<string, { path: string, meta: ModelInfo }>
   nodes: SceneNode[]
   view: CameraSettings & { floor?: boolean, lighting?: Lighting }
@@ -60,10 +61,7 @@ export function sceneDrawOrder(root: Object3D) {
 function instance(node: SceneNode, model?: Object3D, parent?: SceneRow): SceneRow {
   // Keep the GLB's root transform intact. Only JSON transforms need a Z reflection.
   const group = new Group()
-  const [x, y, z] = node.position ?? [0, 0, 0]
-  group.position.set(x, y, -z)
-  group.rotation.y = -MathUtils.degToRad(node.yaw_deg ?? 0)
-  group.scale.setScalar(node.scale ?? 1)
+  applyTransform(group, node)
   group.visible = node.visible ?? true
   const mounts = new Map<string, Object3D | null>()
   if (model) {
@@ -189,9 +187,14 @@ export async function loadScene(doc: SceneDocument, load = loadGlb,
     const asset = preview('./', meta, root, doc.view.floor ? bounds ?? fullBounds : undefined, disposeTemplates)
     return {
       asset, rows, fullBounds, templates, drawOrder: sceneDrawOrder(root),
-      refresh() {
+      refresh(moved = false) {
         asset.setMode('original')
-        asset.meta = summarize(doc, root, rows).meta
+        const summary = summarize(doc, root, rows)
+        asset.meta = summary.meta
+        if (moved) {
+          fullBounds.setFromObject(root)
+          asset.refitFloor(summary.bounds ?? fullBounds)
+        }
       },
     }
   } catch (error) {

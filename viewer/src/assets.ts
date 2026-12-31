@@ -45,10 +45,15 @@ export async function loadGlb(path: string, signal?: AbortSignal) {
 // textures from templates that can outlive the assembled tree.
 export function preview(path: string, meta: ModelInfo, root: Object3D, bounds?: Box3,
   disposeSource = () => release(root)) {
-  const floor = bounds && studioFloor(bounds)
+  let floor = bounds && studioFloor(bounds)
   const modes = surfaceModes(root)
   return {
-    path, meta, root, floor, setMode: modes.apply,
+    path, meta, root, get floor() { return floor }, setMode: modes.apply,
+    refitFloor(next: Box3) {
+      if (!floor) return
+      release(floor)
+      floor = studioFloor(next)
+    },
     dispose() {
       modes.dispose()
       disposeSource()

@@ -1,17 +1,23 @@
-import { Box3, Box3Helper, Mesh, Raycaster, type Camera, type Object3D, type Vector2, type Scene } from 'three'
+import { Box3, Box3Helper, Mesh, Raycaster, Vector3, type Camera, type Object3D, type Vector2, type Scene } from 'three'
 import { directions, measure } from './framing.ts'
 import type { SceneRow } from './scene.ts'
 
-// Raycaster alone also hits hidden descendants. Limit picking to the drawn
-// meshes, then climb to the closest instance, including mounted children.
-export function pickRow(rows: SceneRow[], root: Object3D, camera: Camera, point: Vector2) {
-  const owners = new Map<Object3D, SceneRow>(rows.map(row => [row.group, row]))
+// Raycaster alone also hits hidden descendants and helpers. Restrict both
+// selection and measurement to the drawn, unclipped meshes of the asset.
+export function surfaceHit(root: Object3D, camera: Camera, point: Vector2) {
   const meshes: Mesh[] = []
   root.traverseVisible(part => { if (part instanceof Mesh) meshes.push(part) })
   const ray = new Raycaster()
   ray.setFromCamera(point, camera)
-  const hit = ray.intersectObjects(meshes, false)[0]
-  for (let part: Object3D | null = hit?.object; part; part = part.parent) {
+  const ndc = new Vector3()
+  return ray.intersectObjects(meshes, false).find(hit => Math.abs(ndc.copy(hit.point).project(camera).z) <= 1)
+}
+
+// Climb to the closest instance, including mounted children.
+export function pickRow(rows: SceneRow[], root: Object3D, camera: Camera, point: Vector2) {
+  const owners = new Map<Object3D, SceneRow>(rows.map(row => [row.group, row]))
+  const hit = surfaceHit(root, camera, point)
+  for (let part: Object3D | null = hit?.object ?? null; part; part = part.parent) {
     const row = owners.get(part)
     if (row) return row
   }

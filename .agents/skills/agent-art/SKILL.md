@@ -107,6 +107,13 @@ $viewer.url
    `$after` and run `& $aa scene compare $before $after -OutputDirectory $review -Json`.
    Check `settings_changed` before attributing differences to layout edits.
    See “Capture a scene” in `DEVELOPMENT.md` for optional browser dependencies.
+7. For local transforms use either `yaw_deg` or `rotation_deg` (XYZ degrees,
+   intrinsic YXZ), and a positive `scale` number or XYZ triple. Use **测量**
+   for coordinates, distances, circles and a metre grid. **编辑** can export
+   applied transform changes as `layout.patch.json`. For generated layouts,
+   carry the edits into the generator. To update a hand-authored scene
+   use `& $aa scene apply $path -Patch $patch -Json` against the original
+   file. See “Edit a layout” and “Measure a scene” in `DEVELOPMENT.md`.
 
 If the in-app browser is unavailable, provide the local URL and the PNG.
 If the viewer fails, explain briefly and deliver the valid artifacts anyway.

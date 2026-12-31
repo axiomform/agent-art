@@ -156,21 +156,36 @@ async function watch<T>(sync: (index: T) => void | Promise<void>) {
 function startScene(initial: SceneDocument) {
   status.textContent = '正在组装场景…'
   const slot = sceneSlot((doc, { asset, rows, refresh, fullBounds, drawOrder }) => {
-    const view = { ...doc.view, bounds: fullBounds, drawOrder }
+    const view = { ...doc.view, guides: doc.guides, bounds: fullBounds, drawOrder }
     show ??= createStage(doc.scene_id, unavailable, view)
-    let pick: ((row?: SceneRow) => void) | undefined
+    let panel: ReturnType<typeof scenePanel>
     function render() {
       describe([asset])
-      show([asset], { ...view, rows, onPick: row => pick?.(row) })
+      show([asset], { ...view, rows, onPick: row => panel.pick(row) })
     }
+    // Recheck after asynchronous GLB decoding. A drag or edit may have begun
+    // while the next layout was loading.
+    const reason = show.editor!.pauseReason(doc)
+    if (reason) throw new Error(reason)
+    const reapplied = show.editor!.bind(doc, rows, row => panel.pick(row), () => {
+      refresh(true)
+      render()
+      panel.sync()
+    })
+    if (reapplied) refresh(true)
     render()
-    pick = scenePanel(doc, rows, () => {
+    panel = scenePanel(doc, rows, () => {
       refresh()
       render()
     }, show)
   })
   async function displayScene(doc: SceneDocument) {
     try {
+      const reason = show?.editor?.pauseReason(doc)
+      if (reason) {
+        failed = reason
+        return updateNotice()
+      }
       await slot.update(doc)
       if (slot.requested === doc.version) failed = ''
     } catch (error) {

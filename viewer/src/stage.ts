@@ -9,7 +9,10 @@ import {
   type Framing, type Projection, type ViewerCamera,
 } from './camera.ts'
 import { cameraPanel } from './camera-panel.ts'
+import { createEditor } from './editor.ts'
 import { directions, measure, type View } from './framing.ts'
+import { createGuides } from './guides.ts'
+import { toolPanel } from './panel.ts'
 import { hasGeometry, pickRow, selectionBox } from './picking.ts'
 import { applyPreset, prepareOrbit, projectPreset, toPreset, type ResolvedCamera } from './presets.ts'
 import type { sceneDrawOrder, SceneDocument, SceneRow } from './scene.ts'
@@ -23,7 +26,8 @@ function pressed(group: string, value: string) {
   }
 }
 
-type SceneView = SceneDocument['view'] & { bounds: Box3, drawOrder: ReturnType<typeof sceneDrawOrder> }
+type SceneView = SceneDocument['view'] & Pick<SceneDocument, 'guides'> &
+  { bounds: Box3, drawOrder: ReturnType<typeof sceneDrawOrder> }
 type Layout = SceneView & { rows: SceneRow[], onPick: (row?: SceneRow) => void }
 
 export function createStage(sessionId: string | undefined, unavailable: (reason: Error) => void,
@@ -41,7 +45,20 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   const perspective = new PerspectiveCamera(sceneView?.fov_deg ?? defaultFov)
   const lens = element('fov') as HTMLSelectElement
   let camera: ViewerCamera = sceneView?.projection === 'perspective' ? perspective : orthographic
+  let requested = false
+  // Register the transform handles before OrbitControls so a handle press
+  // can claim the gesture without also starting a camera rotation.
+  const editor = sceneView && createEditor(scene, viewport, camera, invalidate, dragging => {
+    if (dragging) {
+      rotate(false)
+      box?.()
+    }
+    stage.classList.toggle('moving', dragging)
+    controls.enabled = !dragging && !views?.locked
+  })
   const controls = new OrbitControls<ViewerCamera>(camera, viewport)
+  const guides = sceneView && createGuides(scene, element('guides'), stage, invalidate)
+  if (guides) toolPanel('guides', open => { if (!open) guides.stop() })
   const box = sceneView && selectionBox(scene)
   const views = sceneView && new SceneViews(sceneView)
   const syncPanel = views && cameraPanel(views, currentPreset, usePreset, refreshView, () => ({
@@ -62,7 +79,6 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   let fitted: { eye: Vector3, view: View, row?: SceneRow } | undefined
   let assets: Asset[] = []
   let mode: Mode = 'original'
-  let requested = false
   let last = 0
   let panes: { x: number, y: number, w: number, h: number }[] = []
   let labels: { node: HTMLElement, point: Vector3, index: number }[] = []
@@ -107,6 +123,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     })
     renderer.setScissorTest(false)
     drawAxes(axes, camera.matrixWorldInverse)
+    guides?.render(camera)
     if (frame.view !== 'free' && camera.getWorldDirection(direction).dot(directions[frame.view]) > -.99999) {
       frame.view = 'free'
       pressed('view', frame.view)
@@ -224,6 +241,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
       scene.remove(camera)
       scene.add(next)
       controls.object = camera = next
+      editor?.setCamera(camera)
     }
     updateLens()
     pressed('projection', camera === perspective ? 'perspective' : 'orthographic')
@@ -233,7 +251,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     const locked = views.locked
     if (views.exact) fitted = undefined
     if (locked) rotate(false)
-    controls.enabled = !locked
+    controls.enabled = !locked && !editor?.dragging
     for (const button of tools.querySelectorAll<HTMLButtonElement>('#views button, #navigation button')) {
       button.disabled = locked
     }
@@ -346,7 +364,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   element('zoom-in').onclick = () => zoom(1.25)
   element('zoom-out').onclick = () => zoom(.8)
   window.addEventListener('keydown', event => {
-    if (!frame || views?.locked || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ||
+    if (!frame || views?.locked || editor?.dragging || event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement ||
         document.querySelector('dialog[open]') || event.ctrlKey || event.altKey ||
         event.metaKey || (event.target instanceof HTMLSelectElement && event.target !== lens)) return
     if (event.key.toLowerCase() === 'f') fitCurrent()
@@ -399,7 +417,8 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
 
   let down: Vector2 | undefined
   viewport.addEventListener('pointerdown', event => {
-    down = layout && event.button === 0 && event.isPrimary ? new Vector2(event.clientX, event.clientY) : undefined
+    down = layout && !editor?.dragging && event.button === 0 && event.isPrimary
+      ? new Vector2(event.clientX, event.clientY) : undefined
   })
   viewport.addEventListener('pointercancel', () => { down = undefined })
   viewport.addEventListener('click', event => {
@@ -408,6 +427,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     down = undefined
     const rect = viewport.getBoundingClientRect()
     point.set(2 * (point.x - rect.left) / rect.width - 1, 1 - 2 * (point.y - rect.top) / rect.height)
+    if (guides?.pick(assets[0].root, camera, point)) return
     const row = pickRow(layout.rows, assets[0].root, camera, point)
     layout.onPick(row)
     if (event.detail === 2 && row) fitCurrent(row)
@@ -436,6 +456,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
       fitted = row && hasGeometry(row) ? { ...fitted, row } : undefined
     }
     if (next && models[0] !== assets[0]) renderer.setOpaqueSort(next.drawOrder)
+    if (next) guides?.update(next.guides, next.bounds)
     assets = models
     layout = next
     labels = []
@@ -497,5 +518,5 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     invalidate()
     return box?.(row)
   }
-  return Object.assign(show, { highlight, focus: fitCurrent, isLocked: () => !!views?.locked })
+  return Object.assign(show, { highlight, focus: fitCurrent, isLocked: () => !!views?.locked, editor })
 }

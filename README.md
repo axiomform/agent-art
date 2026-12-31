@@ -42,11 +42,17 @@ switch between the table, a close-up of the lamp and a floor plan. To
 open the same close-up directly, run
 `./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json -Camera lamp`.
 
+Try **编辑** to move a chair, rotate the dining group or adjust the lamp's
+scale. **测量** lets you pick surface coordinates, measure a gap or show a
+grid in metres. [Export a layout patch](DEVELOPMENT.md#edit-a-layout) to
+keep your changes. The preview itself never writes to the project.
+
 Use **当前截图** for a PNG or **全部截图 · ZIP** for all named views. For
 repeatable before-and-after reviews, [capture the same cameras from the
 CLI](DEVELOPMENT.md#capture-a-scene) before and after editing the layout.
 
 - [Write a scene file](DEVELOPMENT.md#assemble-a-scene)
+- [Measure distances and add guides](DEVELOPMENT.md#measure-a-scene)
 - [Set up named cameras and a reference frame](DEVELOPMENT.md#review-a-scene-from-named-cameras)
 - [Choose another example](DEVELOPMENT.md#try-the-modelling-examples)
 - [Write a recipe with the Python API](API.md#build-a-mesh)
