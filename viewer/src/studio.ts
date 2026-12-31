@@ -23,17 +23,13 @@ export function studioLighting(renderer: WebGLRenderer, scene: Scene, camera: Ob
 
   const key = new DirectionalLight()
   const rim = new DirectionalLight()
-  if (bounds) {
+  function fitShadows(bounds: Box3) {
     // Keep shadows anchored to the layout as the camera rotates. Include
     // initially hidden nodes so revealing them doesn't change the lighting.
     const span = bounds.getSize(new Vector3()).length()
     bounds.getCenter(key.target.position)
     key.position.set(.55, 1.4, -.4).normalize().multiplyScalar(span).add(key.target.position)
-    renderer.shadowMap.enabled = true
-    renderer.shadowMap.type = PCFShadowMap
-    key.castShadow = true
     const shadow = key.shadow
-    shadow.mapSize.set(2048, 2048)
     shadow.normalBias = span * .0004
     shadow.radius = 3
     shadow.intensity = .85
@@ -42,6 +38,13 @@ export function studioLighting(renderer: WebGLRenderer, scene: Scene, camera: Ob
     shadow.camera.near = span * .4
     shadow.camera.far = span * 1.6
     shadow.camera.updateProjectionMatrix()
+  }
+  if (bounds) {
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = PCFShadowMap
+    key.castShadow = true
+    key.shadow.mapSize.set(2048, 2048)
+    fitShadows(bounds)
     scene.add(key, key.target)
   } else {
     key.position.set(-3, 4, 3)
@@ -50,7 +53,8 @@ export function studioLighting(renderer: WebGLRenderer, scene: Scene, camera: Ob
   rim.position.set(3, 2, -3)
   camera.add(rim, rim.target, new HemisphereLight(0xdceaff, 0xffead8, 0.42))
   scene.add(camera)
-  return (preset: Lighting) => {
+  return (preset: Lighting, layout?: Box3) => {
+    if (layout) fitShadows(layout)
     const values = lights[preset]
     key.color.setHex(values.key)
     rim.color.setHex(values.rim)

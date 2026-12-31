@@ -1,10 +1,16 @@
 import { loadAsset } from './assets.ts'
 import { describe, scenePanel } from './inspection.ts'
-import { loadScene, type SceneDocument } from './scene.ts'
+import { sceneSlot, type SceneDocument, type SceneRow } from './scene.ts'
 import { createStage } from './stage.ts'
 import {
   modelSlots, resource, revisionPath, select, type ModelInfo, type Selection, type Session,
 } from './session.ts'
+
+interface SceneState {
+  version: string
+  status: Session['status']
+  message?: string
+}
 
 const element = (id: string) => document.getElementById(id)!
 const historyBar = element('history')
@@ -17,6 +23,7 @@ const status = element('status')
 const slots = modelSlots(loadAsset)
 let first: ModelInfo | undefined
 let session: Session
+let sceneState: SceneState | undefined
 let selected: Selection
 let displayed: Selection | undefined
 let show: ReturnType<typeof createStage>
@@ -38,10 +45,10 @@ function unavailable(error: unknown) {
 }
 
 function updateNotice() {
-  const state = session?.status
-  const message = offline ? '暂时无法同步会话，正在重试。若链接已失效，请重新运行 agent-art view。'
-    : loading && displayed ? '正在载入版本…'
-    : failed || (state === 'failed' ? '上次构建失败，仍显示已发布的版本。'
+  const state = sceneState?.status ?? session?.status
+  const message = offline ? '暂时无法同步预览，正在重试。若链接已失效，请重新运行 agent-art view。'
+    : failed || sceneState?.message || (loading && displayed ? '正在载入版本…'
+      : state === 'failed' ? '上次构建失败，仍显示已发布的版本。'
       : state === 'running' ? '正在构建新版本…' : '')
   notice.hidden = !message
   notice.textContent = message
@@ -114,54 +121,9 @@ async function display(next: Selection) {
   updateNotice()
 }
 
-async function start() {
-  const doc: ModelInfo | SceneDocument = await (await resource('./model.json')).json()
-  if (!('kind' in doc)) {
-    first = doc
-    describe([{ meta: first, path: './' }])
-  }
-  const fullscreen = element('fullscreen')
-  fullscreen.hidden = !document.fullscreenEnabled
-  fullscreen.onclick = () => {
-    if (document.fullscreenElement) void document.exitFullscreen()
-    else void document.documentElement.requestFullscreen()
-  }
-  document.onfullscreenchange = () => {
-    fullscreen.title = document.fullscreenElement ? '退出全屏' : '全屏'
-    fullscreen.setAttribute('aria-label', fullscreen.title)
-  }
-  if (!doc.live) {
-    setInterval(() => {
-      if (!document.hidden) void fetch('./model.json', { method: 'HEAD' }).catch(() => {})
-    }, 60000)
-    if ('kind' in doc) {
-      status.textContent = '正在组装场景…'
-      const { asset, rows, refresh, fullBounds } = await loadScene(doc)
-      show = createStage(undefined, unavailable, { lighting: doc.view.lighting, bounds: fullBounds })
-      const displayScene = () => {
-        describe([asset])
-        show([asset])
-      }
-      displayScene()
-      scenePanel(doc, rows, () => {
-        refresh()
-        displayScene()
-      })
-      return
-    }
-    show = createStage(undefined, unavailable)
-    const assets = await slots(['./'])
-    if (assets) {
-      describe(assets)
-      show(assets)
-    }
-    return
-  }
-
-  compare.onclick = () => void display(select(session, selected, 'compare'))
-  follow.onclick = () => void display(select(session, selected, 'follow'))
-  a.onchange = () => void display(select(session, selected, { a: Number(a.value) }))
-  b.onchange = () => void display(select(session, selected, { b: Number(b.value) }))
+// Polling continues during GLB decoding so a newer edit can supersede a slow
+// load. Fetch the small state document first, then only changed manifests.
+async function watch<T>(sync: (index: T) => void | Promise<void>) {
   let timer = 0
   let polling = false
   async function poll() {
@@ -170,17 +132,8 @@ async function start() {
     clearTimeout(timer)
     try {
       const response = await resource('./state.json', AbortSignal.timeout(8000))
-      const index: Session = await response.json()
-      const changed = !session || session.current !== index.current || session.revisions.length !== index.revisions.length
-      session = index
       offline = false
-      if (!show) show = createStage(session.session_id, unavailable)
-      if (changed) historyOptions()
-      // Retry a failed live update, but don't reset the menus or dismiss a
-      // history error every poll when the last good model is already current.
-      if (changed || !displayed || (failed && selected.follow && displayed.b !== index.current)) {
-        void display(select(session, selected))
-      }
+      await sync(await response.json())
     } catch (error) {
       if (session && !show) {
         document.removeEventListener('visibilitychange', onVisibility)
@@ -197,6 +150,91 @@ async function start() {
   function onVisibility() { if (!document.hidden) void poll() }
   document.addEventListener('visibilitychange', onVisibility)
   await poll()
+}
+
+function startScene(initial: SceneDocument) {
+  status.textContent = '正在组装场景…'
+  element('hint').textContent = '单击选择 · 双击聚焦 · P 切换投影 · F 适合窗口'
+  const slot = sceneSlot((doc, { asset, rows, refresh, fullBounds }) => {
+    const view = { ...doc.view, bounds: fullBounds }
+    show ??= createStage(doc.scene_id, unavailable, view)
+    let pick: ((row?: SceneRow) => void) | undefined
+    function render() {
+      describe([asset])
+      show([asset], { ...view, rows, onPick: row => pick?.(row) })
+    }
+    render()
+    pick = scenePanel(doc, rows, () => {
+      refresh()
+      render()
+    }, show)
+  })
+  async function displayScene(doc: SceneDocument) {
+    try {
+      await slot.update(doc)
+      if (slot.requested === doc.version) failed = ''
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '无法组装场景。'
+      if (status.hidden) failed = reason + ' 仍显示上一次成功加载的场景。'
+      else status.textContent = reason
+    }
+    updateNotice()
+  }
+  void displayScene(initial)
+  return watch<SceneState>(async state => {
+    sceneState = state
+    if (slot.requested === state.version) return
+    const response = await resource('./model.json', AbortSignal.timeout(8000))
+    const doc: SceneDocument = await response.json()
+    if (doc.version !== slot.requested) void displayScene(doc)
+  })
+}
+
+async function start() {
+  const doc: ModelInfo | SceneDocument = await (await resource('./model.json')).json()
+  if (!('kind' in doc)) {
+    first = doc
+    describe([{ meta: first, path: './' }])
+  }
+  const fullscreen = element('fullscreen')
+  fullscreen.hidden = !document.fullscreenEnabled
+  fullscreen.onclick = () => {
+    if (document.fullscreenElement) void document.exitFullscreen()
+    else void document.documentElement.requestFullscreen()
+  }
+  document.onfullscreenchange = () => {
+    fullscreen.title = document.fullscreenElement ? '退出全屏' : '全屏'
+    fullscreen.setAttribute('aria-label', fullscreen.title)
+  }
+  if ('kind' in doc) return startScene(doc)
+  if (!doc.live) {
+    setInterval(() => {
+      if (!document.hidden) void fetch('./model.json', { method: 'HEAD' }).catch(() => {})
+    }, 60000)
+    show = createStage(undefined, unavailable)
+    const assets = await slots(['./'])
+    if (assets) {
+      describe(assets)
+      show(assets)
+    }
+    return
+  }
+
+  compare.onclick = () => void display(select(session, selected, 'compare'))
+  follow.onclick = () => void display(select(session, selected, 'follow'))
+  a.onchange = () => void display(select(session, selected, { a: Number(a.value) }))
+  b.onchange = () => void display(select(session, selected, { b: Number(b.value) }))
+  await watch<Session>(index => {
+    const changed = !session || session.current !== index.current || session.revisions.length !== index.revisions.length
+    session = index
+    if (!show) show = createStage(session.session_id, unavailable)
+    if (changed) historyOptions()
+    // Retry a failed live update, but don't reset the menus or dismiss a
+    // history error every poll when the last good model is already current.
+    if (changed || !displayed || (failed && selected.follow && displayed.b !== index.current)) {
+      void display(select(session, selected))
+    }
+  })
 }
 
 start().catch(unavailable)

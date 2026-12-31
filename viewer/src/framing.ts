@@ -11,13 +11,15 @@ export const directions = {
 }
 export type View = keyof typeof directions
 
-export function measure(root: Object3D | Object3D[], direction: Vector3, includeHidden = false) {
+export function measure(root: Object3D | Object3D[], direction: Vector3, includeHidden = false,
+  slopes?: { x: number, y: number }) {
   // Measure actual projected vertices, not the corners of a world-space box.
   // A narrow diagonal asset can otherwise occupy a tiny part of the viewport.
   const rotation = new Matrix4().lookAt(direction, new Vector3(), new Vector3(0, 1, 0))
   const inverse = rotation.clone().transpose()
   const box = new Box3()
   const point = new Vector3()
+  let left = Infinity, right = -Infinity, bottom = Infinity, top = -Infinity
   let triangles = 0
   let vertices = 0
   function include(mesh: Object3D) {
@@ -27,19 +29,37 @@ export function measure(root: Object3D | Object3D[], direction: Vector3, include
     const matrix = new Matrix4().multiplyMatrices(inverse, mesh.matrixWorld)
     for (let i = 0; i < positions.count; ++i) {
       box.expandByPoint(mesh.getVertexPosition(i, point).applyMatrix4(matrix))
+      if (slopes) {
+        // At camera depth d each vertex must satisfy |x - centerX| <= (d - z) * slopeX.
+        // Intersect the four half-spaces in the same pass as the bounds.
+        left = Math.min(left, point.x - point.z * slopes.x)
+        right = Math.max(right, point.x + point.z * slopes.x)
+        bottom = Math.min(bottom, point.y - point.z * slopes.y)
+        top = Math.max(top, point.y + point.z * slopes.y)
+      }
     }
     triangles += (mesh.geometry.index?.count ?? positions.count) / 3
   }
   for (const model of Array.isArray(root) ? root : [root]) {
-    model.updateMatrixWorld(true)
+    model.updateWorldMatrix(true, true)
     if (includeHidden) model.traverse(include)
     else model.traverseVisible(include)
   }
-  const target = box.getCenter(new Vector3()).applyMatrix4(rotation)
+  const target = box.getCenter(new Vector3())
   const extent = box.getSize(new Vector3())
   const span = extent.length()
   if (!Number.isFinite(span) || !span) throw new Error('模型没有可显示的网格')
-  return { target, extent, span, triangles, vertices }
+  let distance = span * 3
+  if (slopes) {
+    target.x = (left + right) / 2
+    target.y = (bottom + top) / 2
+    distance = Math.max(
+      (right - left) / (2 * slopes.x) - target.z,
+      (top - bottom) / (2 * slopes.y) - target.z,
+      extent.z / 2 + span * .06,
+    )
+  }
+  return { target: target.applyMatrix4(rotation), distance, extent, span, triangles, vertices }
 }
 
 export function unitsPerPixel(extent: Vector3, width: number, height: number) {

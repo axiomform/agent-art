@@ -26,7 +26,8 @@ function Find-Viewer($Record, $State) {
         if ($saved.url -isnot [string] -or $saved.url -cnotmatch '\Ahttp://127\.0\.0\.1:[0-9]{1,5}/[0-9a-f]{32}/\z') { return }
         if (!(Get-Process -Id $saved.process_id -ErrorAction Ignore)) { return }
         $index = Invoke-RestMethod -Uri ($saved.url + 'state.json') -NoProxy -MaximumRedirection 0 -TimeoutSec 2
-        if ($index.session_id -cne $State.id -or $index.process_id -ne $saved.process_id) { return }
+        $id = if ($State.kind -eq 'scene') { $index.scene_id } else { $index.session_id }
+        if ($id -cne $State.id -or $index.process_id -ne $saved.process_id -or $index.restart) { return }
         [ordered]@{
             ok = $true; command = 'view'; url = $saved.url; process_id = $index.process_id
             idle_seconds = $saved.idle_seconds; name = $State.name; revision = $index.current; live = $true
@@ -46,22 +47,35 @@ try {
         }
     }
     $target = Get-LocalPath $Options.Target
-    if (!$Options.ContainsKey('Revision') -and [IO.Directory]::Exists($target) -and
+    $state = $null
+    if (!$Options.ContainsKey('Revision') -and $target.EndsWith('.scene.json', [StringComparison]::OrdinalIgnoreCase) -and
+        ![IO.Directory]::Exists($target)) {
+        . "$PSScriptRoot/scene.ps1"
+        $state = @{ kind = 'scene'; id = Get-SceneId $target }
+    } elseif (!$Options.ContainsKey('Revision') -and [IO.Directory]::Exists($target) -and
         [IO.File]::Exists((Join-Path $target 'Session.json'))) {
         Assert-PlainItem $target
         $state = Read-Session $target
         if (!$state.current) { Stop-Session not_found 'Build a successful session revision first.' }
+    }
+    if ($state) {
         $key = Get-ViewerKey $target $state.id
         $cache = New-PlainDirectory (Join-Path ([IO.Path]::GetTempPath()) 'AgentArt/Viewers')
         $record = Join-Path $cache "$key.json"
         $mutex = [Threading.Mutex]::new($false, "AgentArtViewer-$key")
         try { $acquired = $mutex.WaitOne(22000) }
         catch [Threading.AbandonedMutexException] { $acquired = $true }
-        if (!$acquired) { throw 'Timed out waiting for the session viewer.' }
+        if (!$acquired) { throw 'Timed out waiting for the viewer.' }
         $existing = Find-Viewer $record $state
         if ($existing) {
             # A fresh CLI invocation must still diagnose a damaged snapshot.
-            [void](Read-Revision $target (Read-Session $target) $existing.revision)
+            if ($state.kind -eq 'scene') {
+                . "$PSScriptRoot/model.ps1"
+                $existing.kind = 'scene'
+                $existing.name = (Read-ViewerScene $target $state.id).metadata.name
+            } else {
+                [void](Read-Revision $target (Read-Session $target) $existing.revision)
+            }
             return $existing
         }
     }

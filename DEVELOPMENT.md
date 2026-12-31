@@ -150,12 +150,22 @@ attaches a lamp to the table's `TableTop` mount.
 ./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json
 ```
 
-Each `view` command takes a static snapshot of the layout and models.
-Edit the copy of the JSON in `Build/Dining/`, rerun only `view` and open the
-new URL to try another layout. To keep changes across builds, edit the
-source layout in `examples/dining/`. Open **场景** to toggle nodes or reset
-their visibility. These changes only affect the page. Press **F** to frame
-the visible objects.
+Leave the viewer open. In `Build/Dining/dining.scene.json`, change the
+`dining` group's `yaw_deg` and save. All the chairs and the mounted lamp
+rotate with the table. The next build copies the layout again, so keep
+persistent edits in `examples/dining/`.
+
+- The example opens in **透视** (perspective). Use the degree selector on
+  the right to compare lenses. A larger angle brings the camera closer
+  and emphasizes depth. Press **P** to switch to **正交** (orthographic)
+  for parallel lines and a plan view. Projection is independent of the
+  front, side, back and top presets. The same controls work for individual
+  models and synchronized comparisons.
+- Click an instance or select a group in **场景树** to see its bounds.
+  Double-click or choose **聚焦** to frame the selection from the current
+  direction. **隔离** shows the selected subtree alone. Press **F** to fit
+  all visible objects. The checkboxes control visibility and **重置**
+  restores the file's visibility settings. These actions only affect the tab.
 
 For a smaller scene, save this as `Build/Dining/desk.scene.json` alongside
 the built models and run `./scripts/agent-art.ps1 view Build/Dining/desk.scene.json`.
@@ -173,7 +183,7 @@ the built models and run `./scripts/agent-art.ps1 view Build/Dining/desk.scene.j
     { "id": "light", "asset": "lamp", "parent": "desk",
       "parent_mount": "TableTop", "position": [0.2, 0, 0] }
   ],
-  "view": { "lighting": "warm", "floor": false }
+  "view": { "projection": "perspective", "fov_deg": 45, "lighting": "warm", "floor": false }
 }
 ```
 
@@ -182,7 +192,8 @@ the built models and run `./scripts/agent-art.ps1 view Build/Dining/desk.scene.j
   a self-contained GLB, a successful build directory or a session under
   the scene directory. Use relative paths without links or junctions.
   Set an asset's `revision` to pin a session to a positive revision number.
-  Otherwise the viewer uses its current committed revision at startup.
+  Otherwise the viewer follows that session's current committed revision,
+  including restores. A scene can follow multiple sessions independently.
 - Give each node a unique `id` and optionally a display `name`. Reference
   an `asset` key to place an instance, or omit it to group other nodes.
   `parent` refers to a node ID in any order. A `parent_mount` uses the
@@ -194,7 +205,25 @@ the built models and run `./scripts/agent-art.ps1 view Build/Dining/desk.scene.j
   yaw turns +Z toward +X. The viewer preserves model origins. For furniture,
   place the origin at the base so Y = 0 rests on the room floor.
 - The optional `view` object supports `lighting` (`studio`, `warm` or `cool`),
-  `floor` (the studio grid, off by default) and `projection` (`orthographic`).
+  `floor` (the studio grid, off by default), `projection` (`orthographic`
+  by default or `perspective`) and `fov_deg` (vertical field of view in
+  degrees, 15–100 inclusive, default 45).
+
+The visible tab checks for edits every 1.5 seconds. The server reads the
+layout and session indexes by digest. Changes to standalone GLBs and
+export files are detected by file size and modification time. The page
+reuses unchanged GLBs and assembles the next layout before replacing the
+previous one. A failed edit leaves the last working layout visible.
+Correct the file to resume. Repeating `view` reuses the live listener
+for that scene and viewer build, and reports file validation errors.
+
+Layout edits preserve the camera, selection and visibility overrides for
+surviving node IDs. Editing a view setting in the file updates that
+setting in the page. Isolation ends when a new layout is loaded. The
+camera also survives a same-tab reload when session storage is enabled.
+Only the resolved manifest, status and registered asset snapshots are
+served alongside the UI. During a transition the previous layout's GLBs
+remain available for requests already in flight.
 
 ### Follow a working session
 
@@ -267,9 +296,10 @@ Pop-Location
 pwsh -File tests/test_viewer.ps1
 ```
 
-The Node tests exercise framing, camera persistence, history selection and
-out-of-order loads. The [CLI tests](tests/test_viewer.ps1) exercise real
-builds, failures, restores, URL reuse, expiry and HTTP route isolation
+The Node tests exercise projection, framing, picking, camera persistence,
+history selection, resource reuse and out-of-order loads.
+The [CLI tests](tests/test_viewer.ps1) exercise real builds, live scenes
+with multiple sessions, failures, restores, URL reuse, expiry and HTTP route isolation
 as part of `scripts/verify.ps1`.
 
 ## Continue a creative session

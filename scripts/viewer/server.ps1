@@ -28,7 +28,7 @@ function Start-ViewerListener {
 }
 
 function Get-ViewerResource($Path, $Model, $Live) {
-    if ($Model.routes) { return $Model.routes[$Path] }
+    if ($Model.scene) { return Get-SceneResource $Model.scene $Path }
     if ($Live) {
         Update-ViewerSession $Live
         if ($Path -ceq 'state.json') { return 'application/json', $Live.json }
@@ -95,8 +95,10 @@ try {
     $model = $null
     if ($Target.EndsWith('.scene.json', [StringComparison]::OrdinalIgnoreCase) -and ![IO.Directory]::Exists($Target)) {
         if ($Revision) { Stop-Session invalid_argument 'Specify the revision on each session asset in the scene.' }
-        $model = Read-ViewerScene $Target
-        $initial = $model.metadata
+        $id = Get-SceneId $Target
+        $scene = @{ path = $Target; id = $id; current = Read-ViewerScene $Target $id }
+        $model = @{ scene = $scene }
+        $initial = $scene.current.metadata
     } elseif (!$Revision -and [IO.Directory]::Exists($Target) -and [IO.File]::Exists((Join-Path $Target 'Session.json'))) {
         Assert-PlainItem $Target
         $state = Read-Session $Target
@@ -120,7 +122,7 @@ try {
     $idle = 600
     $result = [ordered]@{
         ok = $true; command = 'view'; url = $url; process_id = $PID; idle_seconds = $idle
-        name = $initial.name; revision = $initial.revision; live = [bool]$live
+        name = $initial.name; revision = $initial.revision; live = [bool]$live -or $initial.live
     }
     if ($initial.kind) { $result.kind = $initial.kind }
     [Console]::WriteLine((ConvertTo-Json -InputObject $result -Compress))

@@ -1,59 +1,12 @@
 import { dimensionsLabel } from './framing.ts'
-import type { SceneDocument, SceneRow } from './scene.ts'
 import type { ModelInfo, Session } from './session.ts'
+export { scenePanel } from './panel.ts'
 
 const element = (id: string) => document.getElementById(id)!
 const sheets = element('sheets') as HTMLDialogElement
 const details = element('details') as HTMLDialogElement
 const count = (n: number) => n.toLocaleString('zh-CN', { maximumFractionDigits: 3 })
 const signed = (n: number) => (n > 0 ? '+' : '') + count(n)
-
-export function scenePanel(doc: SceneDocument, rows: SceneRow[], changed: () => void) {
-  element('scene-toggle').hidden = false
-  element('viewport').setAttribute('aria-label', '三维场景。左键旋转，右键平移，滚轮缩放')
-  details.setAttribute('aria-label', '场景详情')
-  details.querySelector('h2')!.textContent = '场景详情 · 可见实例'
-  const count = element('instance-count')
-  count.hidden = false
-  const total = rows.filter(row => row.node.asset).length
-  const reset = element('reset-visibility') as HTMLButtonElement
-  const inputs = rows.map(({ node, group, depth }) => {
-    const label = document.createElement('label')
-    label.style.paddingLeft = 9 + Math.min(depth, 7) * 15 + 'px'
-    label.title = node.id + (node.parent_mount ? ' · ' + node.parent_mount : '')
-    const input = document.createElement('input')
-    input.type = 'checkbox'
-    input.onchange = () => {
-      group.visible = input.checked
-      changed()
-      sync()
-    }
-    const name = document.createElement('span')
-    name.textContent = node.name ?? node.id
-    const source = document.createElement('small')
-    const revision = node.asset && doc.assets[node.asset].meta.revision
-    source.textContent = node.asset ? node.asset + (revision ? ' · R' + revision : '') : '分组'
-    label.append(input, name, source)
-    element('scene-nodes').append(label)
-    return input
-  })
-  function sync() {
-    rows.forEach(({ group, parent }, i) => {
-      inputs[i].checked = group.visible
-      inputs[i].disabled = !!parent && !parent.visible
-    })
-    const visible = rows.filter(row => row.node.asset && row.visible).length
-    element('scene-count').textContent = `${visible} / ${total} 个实例可见`
-    count.textContent = visible ? visible + ' 个实例' : '所有实例已隐藏'
-    reset.disabled = rows.every(({ group, node }) => group.visible === (node.visible ?? true))
-  }
-  reset.onclick = () => {
-    for (const { group, node } of rows) group.visible = node.visible ?? true
-    changed()
-    sync()
-  }
-  sync()
-}
 
 export function describe(models: { meta: ModelInfo, path: string }[], session?: Session) {
   const compare = models.length === 2

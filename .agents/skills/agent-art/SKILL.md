@@ -88,8 +88,11 @@ $viewer.url
    Use a session for iterative recipe work.
 4. For a layout of multiple models, follow “Assemble a scene” in the
    checkout's `DEVELOPMENT.md`. Keep the assets under the scene directory
-   and run `& $aa view ./room.scene.json -Json`. Scene URLs are static even
-   for session assets. Rerun `view` after edits and open the new URL.
+   and run `& $aa view ./room.scene.json -Json`. Reuse the live tab for
+   layout edits and session builds. Set an asset's `revision` to pin it.
+   Choose `"projection": "perspective"` in `view` for depth, with an optional
+   vertical `fov_deg` of 15–100. Press **P** to switch projection, double-click
+   to focus and use **场景树** to inspect individual instances.
 
 If the in-app browser is unavailable, provide the local URL and the PNG.
 If the viewer fails, explain briefly and deliver the valid artifacts anyway.

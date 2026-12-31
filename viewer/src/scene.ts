@@ -1,5 +1,6 @@
 import { Box3, Group, MathUtils, Mesh, Object3D, Vector3 } from 'three'
 import { loadGlb, preview, release } from './assets.ts'
+import type { Projection } from './camera.ts'
 import { directions, measure } from './framing.ts'
 import type { ModelInfo } from './session.ts'
 import type { Lighting } from './studio.ts'
@@ -21,10 +22,12 @@ export interface SceneDocument {
   kind: 'scene'
   schema_version: 1
   name: string
-  live: false
+  live: boolean
+  version: string
+  scene_id: string
   assets: Record<string, { path: string, meta: ModelInfo }>
   nodes: SceneNode[]
-  view: { floor?: boolean, lighting?: Lighting, projection?: 'orthographic' }
+  view: { floor?: boolean, lighting?: Lighting, projection?: Projection, fov_deg?: number }
 }
 
 export interface SceneRow {
@@ -60,7 +63,12 @@ function instance(node: SceneNode, model?: Object3D, parent?: SceneRow): SceneRo
   return { node, group, depth: parent ? parent.depth + 1 : 0, parent, mounts, labels: new Set(), visible: group.visible }
 }
 
-function assemble(doc: SceneDocument, templates: Map<string, Object3D>) {
+interface Template {
+  root: Object3D
+  users: number
+}
+
+function assemble(doc: SceneDocument, templates: Map<string, Template>) {
   const root = new Group()
   const rows: SceneRow[] = []
   const children = new Map<string | undefined, SceneNode[]>()
@@ -71,7 +79,7 @@ function assemble(doc: SceneDocument, templates: Map<string, Object3D>) {
   function visit(parent?: SceneRow) {
     for (const node of children.get(parent?.node.id) ?? []) {
       const source = node.asset && doc.assets[node.asset]
-      const row = instance(node, source ? templates.get(source.path) : undefined, parent)
+      const row = instance(node, source ? templates.get(source.path)!.root : undefined, parent)
       if (source) for (const { name } of source.meta.mounts) row.labels.add(name)
       const mount = node.parent_mount
       const target = mount ? parent?.mounts.get(mount) : parent?.group ?? root
@@ -93,7 +101,7 @@ function assemble(doc: SceneDocument, templates: Map<string, Object3D>) {
 function summarize(doc: SceneDocument, root: Group, rows: SceneRow[]) {
   const used = new Set<string>()
   const meta: ModelInfo = {
-    name: doc.name, live: false, revision: null, dimensions: null, triangles: 0, vertices: 0,
+    name: doc.name, live: doc.live, revision: null, dimensions: null, triangles: 0, vertices: 0,
     variant: null, textures: {}, warnings: [], mounts: [], bind_pose: false, overview: true, preview: false,
   }
   root.updateMatrixWorld(true)
@@ -125,37 +133,88 @@ function summarize(doc: SceneDocument, root: Group, rows: SceneRow[]) {
   return { meta, bounds: new Box3().setFromCenterAndSize(target, extent) }
 }
 
-export async function loadScene(doc: SceneDocument, load = loadGlb) {
+export async function loadScene(doc: SceneDocument, load = loadGlb,
+  previous?: ReadonlyMap<string, Template>, signal?: AbortSignal) {
   const sources = new Map<string, string>()
   for (const { asset } of doc.nodes) {
     if (asset) sources.set(doc.assets[asset].path, asset)
   }
-  const templates = new Map<string, Object3D>()
+  // URLs identify immutable GLB snapshots. Take one reference per scene, even
+  // for repeated instances. A failed or superseded layout only drops its own.
+  const templates = new Map<string, Template>()
+  function disposeTemplates() {
+    for (const template of templates.values()) if (--template.users === 0) release(template.root)
+    templates.clear()
+  }
   const results = await Promise.allSettled([...sources].map(async ([path, id]) => {
+    const shared = previous?.get(path)
+    if (shared) {
+      shared.users++
+      templates.set(path, shared)
+      return
+    }
     try {
-      const model = await load(path)
-      templates.set(path, model)
+      const model = await load(path, signal)
+      templates.set(path, { root: model, users: 1 })
+      signal?.throwIfAborted()
       measure(model, directions.front)
     } catch (error) {
       throw new Error(`资源「${id}」加载失败。 ${error instanceof Error ? error.message : ''}`)
     }
   }))
   try {
+    signal?.throwIfAborted()
     const failure = results.find(r => r.status === 'rejected')
     if (failure) throw failure.reason
     const { root, rows } = assemble(doc, templates)
     const { meta, bounds } = summarize(doc, root, rows)
     const fullBounds = new Box3().setFromObject(root)
-    const asset = preview('./', meta, root, doc.view.floor ? bounds ?? fullBounds : undefined)
+    const asset = preview('./', meta, root, doc.view.floor ? bounds ?? fullBounds : undefined, disposeTemplates)
     return {
-      asset, rows, fullBounds,
+      asset, rows, fullBounds, templates,
       refresh() {
         asset.setMode('original')
         asset.meta = summarize(doc, root, rows).meta
       },
     }
   } catch (error) {
-    for (const model of templates.values()) release(model)
+    disposeTemplates()
     throw error
+  }
+}
+
+type ScenePreview = Awaited<ReturnType<typeof loadScene>>
+
+// Keep the complete old tree alive while staging a replacement. In particular,
+// resolving a mount can fail even after all new GLBs parsed successfully.
+export function sceneSlot(display: (doc: SceneDocument, scene: ScenePreview) => void, load = loadGlb) {
+  let current: ScenePreview | undefined
+  let version: string | undefined
+  let requested: string | undefined
+  let pending: AbortController | undefined
+  return {
+    get requested() { return requested },
+    async update(doc: SceneDocument) {
+      if (doc.version === requested) return
+      pending?.abort()
+      requested = doc.version
+      if (version === requested) return
+      const controller = new AbortController()
+      pending = controller
+      let next: ScenePreview | undefined
+      try {
+        next = await loadScene(doc, load, current?.templates, controller.signal)
+        controller.signal.throwIfAborted()
+        display(doc, next)
+        current?.asset.dispose()
+        current = next
+        version = doc.version
+      } catch (error) {
+        next?.asset.dispose()
+        if (controller.signal.aborted) return
+        requested = undefined // Allow retrying this version after a transient failure.
+        throw error
+      }
+    },
   }
 }

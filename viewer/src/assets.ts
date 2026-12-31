@@ -41,16 +41,17 @@ export async function loadGlb(path: string, signal?: AbortSignal) {
   return root
 }
 
-// Each pane owns its helpers. A scene releases shared geometry and textures
-// once, by traversing the complete tree after restoring original materials.
-export function preview(path: string, meta: ModelInfo, root: Object3D, bounds?: Box3) {
+// Each pane owns its helpers. Scene instances borrow geometry, materials and
+// textures from templates that can outlive the assembled tree.
+export function preview(path: string, meta: ModelInfo, root: Object3D, bounds?: Box3,
+  disposeSource = () => release(root)) {
   const floor = bounds && studioFloor(bounds)
   const modes = surfaceModes(root)
   return {
     path, meta, root, floor, setMode: modes.apply,
     dispose() {
       modes.dispose()
-      release(root)
+      disposeSource()
       if (floor) release(floor)
     },
   }

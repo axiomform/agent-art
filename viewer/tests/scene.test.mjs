@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture, Vector3 } from 'three'
-import { loadScene } from '../src/scene.ts'
+import { loadScene, sceneSlot } from '../src/scene.ts'
 
 function model() {
   const root = new Group()
@@ -118,4 +118,97 @@ test('an initially hidden layout can be revealed without rebuilding instances', 
   assert.equal(asset.meta.triangles, 12)
   assert.equal(asset.meta.mounts[0].name, 'one · Seat')
   asset.dispose()
+})
+
+function layout(version, table, x = 0) {
+  return {
+    name: 'Dining', version, live: true, view: { projection: 'perspective' },
+    assets: { chair: source('chair'), table: source(table) },
+    nodes: [
+      { id: 'left', asset: 'chair', position: [x, 0, 0] },
+      { id: 'right', asset: 'chair' },
+      { id: 'desk', asset: 'table' },
+    ],
+  }
+}
+
+test('live edits reuse immutable templates and release only superseded resources', async () => {
+  const loads = []
+  const disposed = []
+  const shown = []
+  const slot = sceneSlot((doc, scene) => shown.push(scene), async key => {
+    loads.push(key)
+    const root = model()
+    root.children[0].material.map.addEventListener('dispose', () => disposed.push(key))
+    return root
+  })
+  const first = layout('a', 'table-r1')
+  await slot.update(first)
+  await slot.update(first)
+  shown[0].asset.setMode('wire')
+  await slot.update(layout('b', 'table-r1', 3))
+  assert.equal(shown.length, 2)
+  assert.deepEqual(loads, ['chair', 'table-r1'])
+  assert.deepEqual(disposed, [])
+  assert.equal(shown[1].asset.meta.dimensions.width, 4)
+  assert.equal(shown[1].asset.meta.triangles, 36)
+  await slot.update(layout('c', 'table-r2', 3))
+  assert.deepEqual(loads, ['chair', 'table-r1', 'table-r2'])
+  assert.deepEqual(disposed, ['table-r1'])
+  shown[2].asset.dispose()
+  assert.deepEqual(disposed.sort(), ['chair', 'table-r1', 'table-r2'])
+})
+
+test('a rebuilt table moves the existing lamp to its new mount without fetching the lamp again', async () => {
+  let lampFetches = 0
+  const heights = []
+  const slot = sceneSlot((doc, scene) => {
+    const lamp = scene.rows.find(row => row.node.id === 'lamp')
+    heights.push(lamp.group.getWorldPosition(new Vector3()).y)
+  }, async path => {
+    const root = model()
+    if (path === 'lamp') lampFetches++
+    else {
+      const mount = new Group()
+      mount.name = 'Top'
+      mount.position.y = path === 'low' ? .75 : .85
+      root.add(mount)
+    }
+    return root
+  })
+  for (const table of ['low', 'high', 'low']) {
+    const doc = layout(table, table)
+    doc.assets.lamp = source('lamp')
+    doc.nodes.push({ id: 'lamp', asset: 'lamp', parent: 'desk', parent_mount: 'Top' })
+    await slot.update(doc)
+  }
+  assert.deepEqual(heights, [.75, .85, .75])
+  assert.equal(lampFetches, 1)
+})
+
+test('failed attachment, retry and late GLBs never replace the last complete scene', async () => {
+  const versions = []
+  const disposed = []
+  let finish
+  const slot = sceneSlot(doc => versions.push(doc.version), async key => {
+    const root = model()
+    root.children[0].geometry.addEventListener('dispose', () => disposed.push(key))
+    if (key === 'slow') await new Promise(resolve => { finish = resolve })
+    return root
+  })
+  const first = layout('a', 'table-r1')
+  await slot.update(first)
+  const bad = layout('b', 'bad')
+  Object.assign(bad.nodes[0], { parent: 'desk', parent_mount: 'missing' })
+  await assert.rejects(slot.update(bad), /desk.*missing/)
+  assert.deepEqual(versions, ['a'])
+  assert.deepEqual(disposed, ['bad'])
+  await slot.update(layout('b', 'table-r2'))
+  const late = slot.update(layout('c', 'slow'))
+  await slot.update(layout('d', 'table-r3'))
+  finish()
+  await late
+  assert.equal(slot.requested, 'd')
+  assert.deepEqual(versions, ['a', 'b', 'd'])
+  assert.deepEqual(disposed, ['bad', 'table-r1', 'table-r2', 'slow'])
 })

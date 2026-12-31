@@ -20,9 +20,21 @@
     <strong>agent-art</strong>
     <h1 id="name">模型预览</h1>
     <span class="tag" id="revision" hidden></span>
-    <button type="button" id="scene-toggle" popovertarget="scene-panel" aria-label="场景" title="场景 · 显示或隐藏节点" hidden>
+    <div id="selection" role="group" aria-label="已选节点" hidden>
+      <button type="button" id="selected-name" title="在场景树中查看"></button>
+      <button type="button" id="focus-selection" title="聚焦选中节点" aria-label="聚焦">
+        <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="2.5"/><path d="M12 1v5m0 12v5M1 12h5m12 0h5"/></svg><span>聚焦</span>
+      </button>
+      <button type="button" id="isolate-selection" title="仅显示选中节点和子节点" aria-label="隔离" aria-pressed="false">
+        <svg viewBox="0 0 24 24"><path d="M2 8V3h5m10 0h5v5M2 16v5h5m10 0h5v-5M12 5l6 3.5v7L12 19l-6-3.5v-7zM6 8.5l6 3.5 6-3.5M12 12v7"/></svg><span>隔离</span>
+      </button>
+      <button type="button" id="clear-selection" title="清除选择 (Esc)" aria-label="清除选择">
+        <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <button type="button" id="scene-toggle" aria-controls="scene-panel" aria-expanded="false" aria-label="场景树" title="场景树 · 选择和显示节点" hidden>
       <svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
-      <span>场景</span>
+      <span>场景树</span>
     </button>
     <button type="button" id="mounts" title="显示模型挂点" aria-label="挂点" aria-pressed="false" hidden>
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
@@ -36,14 +48,6 @@
       <svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
     </button>
   </header>
-  <section popover id="scene-panel" aria-label="场景节点">
-    <div class="scene-heading">
-      <b>场景</b>
-      <span id="scene-count"></span>
-      <button type="button" id="reset-visibility" title="恢复场景文件中的可见性">重置</button>
-    </div>
-    <div id="scene-nodes"></div>
-  </section>
   <section id="history" aria-label="版本历史" hidden>
     <button type="button" id="follow" title="跟随会话当前版本" aria-pressed="true"></button>
     <div id="revisions">
@@ -81,6 +85,14 @@
         <button type="button" data-view="side" aria-pressed="false">侧面</button>
         <button type="button" data-view="back" aria-pressed="false">背面</button>
         <button type="button" data-view="top" aria-pressed="false">俯视</button>
+        <div class="projection" role="group" aria-label="相机投影">
+          <button type="button" data-projection="orthographic" aria-pressed="true" title="正交投影 (P)">
+            <svg viewBox="0 0 24 24"><path d="M3 6h18v12H3zM7 6v12m10-12v12"/></svg>正交
+          </button>
+          <button type="button" data-projection="perspective" aria-pressed="false" title="透视投影 (P)">
+            <svg viewBox="0 0 24 24"><path d="m3 3 18 5v8L3 21zM8 4.5v15m8-13v11"/></svg>透视
+          </button>
+        </div>
       </div>
       <canvas id="axes" width="156" height="156" aria-label="模型坐标轴"></canvas>
       <div class="panel" id="navigation" role="group" aria-label="相机控制">
@@ -93,6 +105,7 @@
         <button type="button" id="zoom-out" title="缩小" aria-label="缩小">
           <svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg>
         </button>
+        <select id="fov" aria-label="透视相机垂直视野" title="垂直视野 · 调整透视强度" hidden></select>
         <button type="button" id="spin" title="自动旋转" aria-label="自动旋转" aria-pressed="false">
           <svg viewBox="0 0 24 24"><path d="M8.5 6.5C4.7 7.3 2 9.2 2 12c0 3.2 4.5 5.8 10 5.8S22 15.2 22 12c0-2.5-2.3-4.5-6-5.3M5 4l4 2.4-2.1 4.2"/></svg>
         </button>
@@ -129,12 +142,34 @@
     </div>
   </main>
 
+  <aside id="scene-panel" aria-label="场景树" hidden>
+    <div class="scene-heading">
+      <b>场景树</b>
+      <span id="scene-count"></span>
+      <button type="button" id="reset-visibility" title="恢复场景文件中的可见性">重置</button>
+      <button type="button" id="close-scene" aria-label="关闭场景树" title="关闭场景树 (Esc)">
+        <svg viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <div id="scene-nodes"></div>
+    <dl id="node-info" hidden></dl>
+  </aside>
+  <template id="scene-row">
+    <div class="scene-row">
+      <button type="button" class="branch">
+        <svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg>
+      </button>
+      <button type="button" class="select-node"><span></span><small></small></button>
+      <input type="checkbox">
+    </div>
+  </template>
+
   <footer>
     <span id="instance-count" hidden></span>
     <div id="summary" aria-live="polite"></div>
     <span id="pose" hidden>静态绑定姿势</span>
     <button type="button" id="inspect" hidden>详情</button>
-    <span class="hint">左键旋转 <b>·</b> 右键平移 <b>·</b> 滚轮缩放</span>
+    <span class="hint" id="hint">左键旋转 <b>·</b> 右键平移 <b>·</b> 滚轮缩放</span>
   </footer>
 
   <dialog id="sheets" aria-label="Blender 四视图">

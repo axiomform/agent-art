@@ -136,11 +136,13 @@ try {
     $data | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $report
     $exported = Invoke-ViewerTestCommand view $copy
     Test-ViewError invalid_argument $copy -Revision 1
-    # A static scene can mix two committed versions with exports and standalone GLBs.
+    # Mix two working sessions, pinned revisions, an export and a standalone GLB.
     $sceneFile = Join-Path $temp '布局.scene.json'
     $rawFile = Join-Path $temp 'standalone.glb'
     [IO.File]::Copy($file, $rawFile)
     $workspace = [IO.Path]::GetFileName($session)
+    $other = Join-Path $temp 'other-session'
+    $null = Invoke-ViewerTestCommand session save $session -Revision 1 -OutputDirectory $other
     $scene = @{
         schema_version = 1
         assets = @{
@@ -149,6 +151,7 @@ try {
             same = @{ path = "./$workspace"; revision = 1 }
             desk = @{ path = [IO.Path]::GetFileName($copy) }
             lamp = @{ path = 'standalone.glb' }
+            other = @{ path = 'other-session' }
         }
         nodes = @(
             @{ id = 'light'; asset = 'lamp'; parent = 'sword'; parent_mount = 'Grip' }
@@ -157,8 +160,9 @@ try {
             @{ id = 'copy'; asset = 'main'; parent = 'group'; visible = $false }
             @{ id = 'ice'; asset = 'keys' }
             @{ id = 'table'; asset = 'desk' }
+            @{ id = 'other-sword'; asset = 'other' }
         )
-        view = @{ floor = $false; lighting = 'warm'; projection = 'orthographic' }
+        view = @{ floor = $false; lighting = 'warm'; projection = 'perspective'; fov_deg = 47.5 }
     }
     function Write-TestScene { $scene | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $sceneFile }
     Write-TestScene
@@ -166,8 +170,9 @@ try {
     $json = (Read-ViewerResource $assembly 'model.json').Content
     $public = $json | ConvertFrom-Json
     $assets = $public.assets
-    if ($assembly.live -or $assembly.kind -ne 'scene' -or $assembly.name -cne '布局' -or $public.kind -ne 'scene' -or
-        $public.live -or $public.nodes.Count -ne 6 -or $public.nodes[0].parent_mount -ne 'Grip' -or
+    if (!$assembly.live -or $assembly.kind -ne 'scene' -or $assembly.name -cne '布局' -or $public.kind -ne 'scene' -or
+        !$public.live -or !$public.scene_id -or !$public.version -or $public.nodes.Count -ne 7 -or
+        $public.view.projection -cne 'perspective' -or $public.view.fov_deg -ne 47.5 -or $public.nodes[0].parent_mount -ne 'Grip' -or
         $public.nodes[1].yaw_deg -ne -90 -or $public.nodes[3].visible -or $public.view.lighting -ne 'warm' -or
         $assets.main.meta.revision -ne 1 -or $assets.keys.meta.revision -ne 2 -or $assets.keys.meta.preview -or
         $assets.main.path -cne $assets.same.path -or $assets.main.path -cnotmatch '^\./assets/[0-9]+/$' -or
@@ -178,10 +183,58 @@ try {
     Test-ViewerBytes $assembly ($assets.keys.path + 'Model.glb') $second.artifacts.glb
     Test-ViewerBytes $assembly ($assets.desk.path + 'Model.glb') $file
     Test-ViewerBytes $assembly ($assets.lamp.path + 'Model.glb') $rawFile
-    foreach ($resource in 'Model.glb','state.json','standalone.glb','assets/0/Preview.png','assets/0/Report.json',
+    foreach ($resource in 'Model.glb','state.json?raw','standalone.glb','assets/0/Preview.png','assets/0/Report.json',
         'assets/0/Model.glb?raw','assets/999/Model.glb','assets/0/model.glb') {
         $null = Read-ViewerResource $assembly $resource 404
     }
+    function Read-SceneState { (Read-ViewerResource $assembly 'state.json').Content | ConvertFrom-Json }
+    function Read-SceneManifest { (Read-ViewerResource $assembly 'model.json').Content | ConvertFrom-Json }
+    $state = Read-SceneState
+    if ($state.scene_id -cne $public.scene_id -or $state.version -cne $public.version -or
+        $state.status -ne 'failed' -or !$state.message -or $state.process_id -ne $assembly.process_id) {
+        throw 'Scene did not report the failed build on the followed session.'
+    }
+    $scene.view = @{ projection = 'orthographic' }
+    $scene.nodes[1].yaw_deg = 12
+    Write-TestScene
+    $state = Read-SceneState
+    $edited = Read-SceneManifest
+    if ($edited.version -ceq $public.version -or $edited.version -cne $state.version -or
+        $edited.view.projection -ne 'orthographic' -or $edited.nodes[1].yaw_deg -ne 12 -or
+        $edited.assets.main.path -cne $assets.main.path -or $edited.assets.lamp.path -cne $assets.lamp.path) {
+        throw 'Layout edit failed to reuse unchanged model URLs.'
+    }
+    $null = Invoke-ViewerTestCommand session restore $session 2
+    $moved = Read-SceneManifest
+    if ($moved.version -ceq $edited.version -or $moved.assets.main.path -cne $assets.keys.path -or
+        $moved.assets.same.path -cne $assets.same.path -or $moved.assets.other.meta.revision -ne 1) {
+        throw 'Scene missed a restore or changed a pinned dependency.'
+    }
+    $built = Invoke-ViewerTestCommand session build $other -Variant Ice -BlenderPath $BlenderPath
+    $state = Read-SceneState
+    $updated = Read-SceneManifest
+    if ($updated.version -ceq $moved.version -or $updated.version -cne $state.version -or
+        $updated.assets.other.path -ceq $assets.other.path -or $updated.assets.other.meta.revision -ne 2 -or
+        $updated.assets.main.path -cne $assets.keys.path) {
+        throw 'Scene missed a build on the second session.'
+    }
+    Test-ViewerBytes $assembly ($assets.other.path + 'Model.glb') $first.artifacts.glb
+    Test-ViewerBytes $assembly ($updated.assets.other.path + 'Model.glb') $built.artifacts.glb
+    [IO.File]::WriteAllText($sceneFile, '{"broken"')
+    $state = Read-SceneState
+    if ($state.status -ne 'failed' -or !$state.message -or $state.message.Contains($temp) -or
+        $state.version -cne $updated.version -or (Read-SceneManifest).version -cne $updated.version) {
+        throw 'Malformed layout discarded the last complete scene or leaked a private path.'
+    }
+    $null = Invoke-ViewerTestCommand session restore $session 1
+    Write-TestScene
+    if ((Read-SceneManifest).assets.main.meta.revision -ne 1) { throw 'Scene did not recover after a layout repair.' }
+    foreach ($bad in @(@{ projection = 'oblique' }, @{ fov_deg = 14 }, @{ fov_deg = 101 }, @{ fov_deg = '45' })) {
+        $scene.view = $bad
+        Write-TestScene
+        Test-ViewError invalid_scene $sceneFile
+    }
+    $scene.view = @{}
     Test-ViewError invalid_argument $sceneFile -Revision 1
     foreach ($bad in @(
         @{ id = 'sword' }, @{ id = 'other'; asset = 'unknown' }, @{ id = 'other'; parent = 'none' },
@@ -209,15 +262,26 @@ try {
     }
     Write-TestScene
     $minimal = Invoke-ViewerTestCommand view $sceneFile
+    if ($minimal.url -cne $assembly.url -or $minimal.name -cne 'Standalone' -or
+        (Read-SceneState).status -ne 'ready') { throw 'Scene did not reuse the listener after layout changes.' }
     $manifest = (Read-ViewerResource $minimal 'model.json').Content | ConvertFrom-Json -AsHashtable
     if ($manifest.name -cne 'Standalone' -or $manifest.view -isnot [Collections.IDictionary] -or
         $manifest.nodes -isnot [array] -or $manifest.nodes[0].Contains('parent') -or
         $manifest.assets.only.meta.mounts -isnot [array] -or $manifest.assets.only.meta.warnings -isnot [array]) {
         throw 'Lost defaults or array shapes for a minimal scene.'
     }
-    # The original snapshot remains readable even if dependencies disappear.
+    # Replacing a standalone GLB gets a fresh route, and a missing asset
+    # leaves the last complete snapshot available to the in-app viewer.
+    [IO.File]::WriteAllBytes($rawFile, [IO.File]::ReadAllBytes($second.artifacts.glb))
+    [IO.File]::SetLastWriteTimeUtc($rawFile, [DateTime]::UtcNow.AddSeconds(2))
+    $replaced = Read-SceneManifest
+    if ($replaced.assets.only.path -ceq $manifest.assets.only.path -or $replaced.version -ceq $manifest.version) {
+        throw 'Replacing a standalone scene asset reused its old route.'
+    }
     [IO.File]::Delete($rawFile)
     Test-ViewError not_found $sceneFile
+    if ((Read-SceneState).status -ne 'failed') { throw 'Missing asset did not raise a scene warning.' }
+    Test-ViewerBytes $assembly ($replaced.assets.only.path + 'Model.glb') $second.artifacts.glb
     Test-ViewerBytes $assembly ($assets.lamp.path + 'Model.glb') $first.artifacts.glb
     $data.artifacts.glb = '../Model.glb'
     $data | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $report

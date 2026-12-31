@@ -34,8 +34,10 @@ places four instances of the chair and attaches the lamp to the tabletop.
 ./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json
 ```
 
-Edit the layout in `Build/Dining/dining.scene.json` and run `view` again to
-see the changes without rebuilding the models.
+Keep the tab open and edit `Build/Dining/dining.scene.json` to see the
+layout update. The room opens in perspective. Press **P** to switch
+projection, double-click a chair to focus and press **F** to see the room
+again. Open **场景树** to inspect or isolate individual pieces.
 
 - [Write a scene file](DEVELOPMENT.md#assemble-a-scene)
 - [Choose another example](DEVELOPMENT.md#try-the-modelling-examples)

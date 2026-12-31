@@ -17,5 +17,5 @@
     { "id": "west", "name": "西椅", "asset": "chair", "parent": "dining", "position": [-1.02, 0, 0], "yaw_deg": 90 },
     { "id": "lamp", "name": "琥珀台灯", "asset": "lamp", "parent": "table", "parent_mount": "TableTop" }
   ],
-  "view": { "projection": "orthographic", "lighting": "studio", "floor": false }
+  "view": { "projection": "perspective", "fov_deg": 45, "lighting": "studio", "floor": false }
 }
