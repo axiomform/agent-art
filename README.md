@@ -1,15 +1,20 @@
 # agent-art
 
-Build a 3D model from a Python recipe, check its geometry and review it in
-a local browser. The CLI renders previews and exports GLB files with Blender.
-Use [sessions](DEVELOPMENT.md#continue-a-creative-session) to compare revisions
-and return to an earlier design.
+Build editable 3D models from Python recipes, assemble them into scenes
+and review the result in a local browser. Blender checks the geometry,
+renders previews and exports GLB files. A [creative session](docs/guides/SESSIONS.md)
+keeps the source and images for each revision so you can compare alternatives
+and pick up the work later.
 
 ## Try the lantern
 
-Run these commands in PowerShell 7 on Windows x64. [Setup](DEVELOPMENT.md#set-up-a-checkout)
-prepares Blender 4.5.18 LTS and installs the `agent-art` command and
-[`$agent-art` Codex skill](.agents/skills/agent-art/SKILL.md).
+Use PowerShell 7 on Windows x64. [Setup](DEVELOPMENT.md#set-up-a-checkout)
+prepares Blender 4.5.18 LTS, installs the `agent-art` command and links the
+[`$agent-art` Codex skill](.agents/skills/agent-art/SKILL.md). For a
+checkout-only installation, use `./scripts/setup.ps1 -Local` and replace
+`agent-art` with `./scripts/agent-art.ps1` in the commands below.
+
+Only run recipes you trust. Blender executes their Python code.
 
 ```powershell
 git clone https://github.com/axiomform/agent-art.git
@@ -21,40 +26,37 @@ agent-art view Build/Lantern
 ```
 
 Open the printed URL to rotate the [lantern](examples/arcane_lantern.py).
-The output directory includes `Preview.png`, `Model.glb` and `Report.json`.
-Only run recipes you trust. Blender executes their Python code.
+Find the four-view sheet in `Build/Lantern/Preview.png`, the model in
+`Model.glb` and diagnostics in `Report.json`. Try [another model](docs/guides/CLI.md#try-the-modelling-examples)
+or [compare two light colors](docs/guides/SESSIONS.md#make-a-lantern-with-two-light-colors).
 
 ## Assemble a dining room
 
-Build the room, table, chair and lamp once. The [scene file](examples/dining/dining.scene.json)
-places four instances of the chair and attaches the lamp to the tabletop.
+The [dining scene](examples/dining/dining.scene.json) places four instances
+of one chair model and attaches a lamp to the tabletop.
 
 ```powershell
 ./examples/dining/build.ps1
 ./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json
 ```
 
-Keep the tab open and edit `Build/Dining/dining.scene.json` to see the
-layout update. The room opens in perspective. Press **P** to switch
-projection, double-click a chair to focus and press **F** to see the room
-again. Open **场景树** to inspect or isolate individual pieces. In **相机**,
-switch between the table, a close-up of the lamp and a floor plan. To
-open the same close-up directly, run
-`./scripts/agent-art.ps1 view ./Build/Dining/dining.scene.json -Camera lamp`.
+Open the printed URL. Double-click a chair to focus, then press **F** to
+fit the room again. Try [**相机**](docs/guides/SCENES.md#review-a-scene-from-named-cameras)
+for the lamp close-up or plan view, and [**测量**](docs/guides/SCENES.md#measure-a-scene)
+to check a gap. Use **编辑** to move just one chair.
 
-Try **编辑** to move a chair, rotate the dining group or adjust the lamp's
-scale. **测量** lets you pick surface coordinates, measure a gap or show a
-grid in metres. [Export a layout patch](DEVELOPMENT.md#edit-a-layout) to
-keep your changes. The preview itself never writes to the project.
+The browser keeps edits in the tab. [Export the layout patch](docs/guides/SCENES.md#edit-a-layout)
+before closing it. The build replaces `Build/Dining/dining.scene.json`
+each time. Transfer lasting changes to the [source layout](examples/dining/dining.scene.json)
+and rebuild. For a before-and-after review, [capture the original cameras](docs/guides/REVIEW.md#capture-a-scene)
+before editing the file.
 
-Use **当前截图** for a PNG or **全部截图 · ZIP** for all named views. For
-repeatable before-and-after reviews, [capture the same cameras from the
-CLI](DEVELOPMENT.md#capture-a-scene) before and after editing the layout.
+## Find your next task
 
-- [Write a scene file](DEVELOPMENT.md#assemble-a-scene)
-- [Measure distances and add guides](DEVELOPMENT.md#measure-a-scene)
-- [Set up named cameras and a reference frame](DEVELOPMENT.md#review-a-scene-from-named-cameras)
-- [Choose another example](DEVELOPMENT.md#try-the-modelling-examples)
-- [Write a recipe with the Python API](API.md#build-a-mesh)
-- [Inspect, export or preview a recipe](DEVELOPMENT.md#inspect-export-or-preview-a-recipe)
-- [Update an existing installation](DEVELOPMENT.md#update-an-existing-installation)
+| I want to… | Start here |
+| --- | --- |
+| Write a recipe, inspect a mesh or choose an export | [Python API](API.md) · [CLI examples](docs/guides/CLI.md) |
+| Continue a model, arrange a scene or compare images | [Task guides](docs/guides/README.md) |
+| Understand the design and how edits survive | [Design index](docs/design/README.md) · [Walkthroughs](docs/design/FLOWS.md) |
+| Install locally or update a checkout | [Setup](DEVELOPMENT.md) · [Updates](DEVELOPMENT.md#update-an-existing-installation) |
+| Change the tool and check my work | [Project guidance](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md) |

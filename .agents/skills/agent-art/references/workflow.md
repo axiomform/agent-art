@@ -1,9 +1,24 @@
 # Projects and one-off recipes
 
-Use the project's pinned command and Blender wrapper when provided. Check
-that checkout's `API.md` and `DEVELOPMENT.md` for supported features.
+Use the project's pinned command and Blender wrapper when provided.
 Respect the project's scratch and publication locations. Keep experiments
 and comparison reports separate from approved references.
+
+## Locate the matching documentation
+
+Use the pinned checkout or `agentart.repository` from an existing
+`doctor -Json` result. Resolve these paths under that root, even when
+the skill is installed in another project. For review alone, use the
+known checkout and the references here without running a build probe.
+
+| Decision | Checkout document |
+| --- | --- |
+| Install or update the tool | `DEVELOPMENT.md` |
+| Choose Python operations or interpret a build report | `API.md` |
+| Choose a one-off command or resume work | `docs/guides/CLI.md` or `docs/guides/SESSIONS.md` |
+| Assemble a layout or use the browser | `docs/guides/SCENES.md` or `docs/guides/VIEWER.md` |
+| Deliver or compare camera images | `docs/guides/REVIEW.md` |
+| Check exact camera, scene or patch fields | `scripts/viewer/PROTOCOL.md` |
 
 ## Working in a project scene
 

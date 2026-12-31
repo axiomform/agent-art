@@ -1,10 +1,24 @@
-# agent-art API
+# agent-art Python API
 
-Run a Python entry point with the [Blender launcher](DEVELOPMENT.md#run-a-recipe).
+Use a trusted, zero-argument `build()` returning a `Model` for the
+[recipe commands](docs/guides/CLI.md#inspect-export-or-preview-a-recipe).
+For a script that manages its own exports, use the
+[Blender launcher](DEVELOPMENT.md#run-a-recipe).
 It adds the engine source and the entry point's directory to the import
 path, passes the script arguments through `sys.argv` and starts with an
-empty scene. The [test recipes](tests/build.py) build and export a static
-post, a joint with a custom rig, an arm on a humanoid skeleton and a pulley.
+empty scene.
+
+| Task | API choice | Example |
+| --- | --- | --- |
+| Repeat parts within one mesh | [Local frames](#frames-and-repetition), [profiles](#profiles-and-topology) and [solids](#solids-and-paths) | [Watchtower](examples/watchtower.py) |
+| Add color and emission | [Palette shading](#palette-shading) | [Lantern](examples/arcane_lantern.py) |
+| Carry deformation data into a host | [Rigging](#rig-a-model) and [shader channels](#optional-shader-channels) | [Plume](examples/luminous_plume.py) |
+| Check geometry or render the same model twice | [Inspection](#inspect-a-model) and [preview](#preview-a-model) leave the mesh available | [Rendering checks](tests/test_rendering.py) |
+| Deliver one static model with textures | [GLB](#export-a-glb) retains the construction mesh | [GLB checks](tests/test_glb.py) |
+| Deliver a rig and sibling texture files | [FBX](#export-an-fbx) consumes the mesh | [Static and rigged recipes](tests/build.py) |
+
+For independently movable instances, [assemble a scene](docs/guides/SCENES.md)
+from separate assets. To interpret CLI output, [read the build report](#read-a-build-report).
 
 ## Build a mesh
 
@@ -300,11 +314,8 @@ as `(a, 1 - b)`, including the second control. Thus an unused pair is
 already reverses it and may rename the sets. Allow float32 rounding in
 the subtraction, especially for small values of b.
 
-The version 2 output report lists relative filenames under `artifacts`.
-Only use entries from the successful run. `export` records the GLB byte
-size, embedded image count, selected variant, triangle count and render
-vertex count after splitting at UV seams and hard edges. `geometry`
-continues to describe the source mesh.
+Direct `export_glb` returns the [report](#read-a-build-report) in memory.
+Use a CLI export or a combined preview to also write `Report.json`.
 
 ## Export an FBX
 
@@ -320,3 +331,24 @@ render vertices. Read slots 1 and 2 as linear pairs in the shader.
 Keep the importer from regenerating lightmap UVs over them, stripping
 unused sets or merging corners by position alone. Check any importer
 compression against the precision your controls need.
+
+## Read a build report
+
+The [CLI](scripts/cli.py) and [preview API](#preview-a-model) publish
+`Report.json` with `schema_version` 2. A direct `inspect_model` call returns
+the inspection data alone. Check the command exit code before reading a
+build directory. An inspection error can publish diagnostics with empty
+`artifacts`. An earlier report, image or GLB may survive another kind of
+failure. A successful run can also request fewer outputs than its predecessor.
+
+| Field | How to use it |
+| --- | --- |
+| `name`, `errors`, `warnings` | Identify the build and check diagnostics. A warning can flag a cropped view or a static snapshot of a rig. |
+| `geometry`, `rigging`, `uv`, `channels`, `materials` | Read [inspection results](#inspect-a-model) in recipe space, including the default atlas and available variants. |
+| `artifacts` | Resolve only the listed relative names under this run's output directory. `glb` names the model and `preview` names the contact sheet when requested. Inspection alone has no additional files. |
+| `preview` | For a render, check layout, size, variant and clay settings. Each entry in `preview.views` gives the PNG `file`, target, scale and span. |
+| `export` | For a GLB, read the byte size, embedded texture count, chosen variant, triangle count, `skinned` and `bind_pose_snapshot`. Render vertex counts can increase at UV seams and hard edges. |
+
+The [engine publication order](src/agentart/ARCHITECTURE.md#inspection-and-publication)
+explains why a directory can contain older files. A [session revision](scripts/sessions/ARCHITECTURE.md#workspace-format)
+keeps the verified report and its outputs together.

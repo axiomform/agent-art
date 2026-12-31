@@ -102,5 +102,5 @@ The patch excludes camera presets, visibility and measurements.
   build outputs the same way by editing the maintained source.
 
 Validate the resulting file, verify the edited transforms in the live scene
-and revisit the affected cameras. See “Edit a layout” in `DEVELOPMENT.md`
-for the full editor controls.
+and revisit the affected cameras. See “Edit a layout” in the selected
+checkout's `docs/guides/SCENES.md` for the full editor controls.

@@ -6,9 +6,10 @@ description: Create, render, revise or compare procedural 3D assets and scenes w
 # agent-art
 
 Use PowerShell 7. Set `$aa` to the project's pinned script, `'./scripts/agent-art.ps1'`
-in an agent-art checkout, or `'agent-art'` elsewhere. Follow
-[project conventions](references/workflow.md) for recipes, scale and output
-locations. Only run trusted recipes. Blender executes their Python code.
+in an agent-art checkout, or `'agent-art'` elsewhere. See
+[project conventions and task guides](references/workflow.md) for recipes,
+scale, output locations and documentation in the selected checkout.
+Only run trusted recipes. Blender executes their Python code.
 
 ## Choose the workflow
 
@@ -25,8 +26,9 @@ locations. Only run trusted recipes. Blender executes their Python code.
 ## Create or revise an asset
 
 For a new build environment run `$envInfo = & $aa doctor -Json | ConvertFrom-Json`.
-Check `ok` and use `agentart.repository` to find this engine's `API.md` and
-`DEVELOPMENT.md`. See [troubleshooting](references/troubleshooting.md) on failure.
+Check `ok` and use `agentart.repository` to find this engine's `API.md`
+and `docs/guides/SESSIONS.md`. See [troubleshooting](references/troubleshooting.md)
+on failure.
 
 For an existing design, [resume from disk](references/sessions.md). Keep its
 working session `$s` across turns. For a new design give it a brief and
