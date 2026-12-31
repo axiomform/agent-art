@@ -1,4 +1,4 @@
-import { Box3, Group, MathUtils, Mesh, Object3D, Vector3 } from 'three'
+import { Box3, Group, type Material, MathUtils, Mesh, Object3D, type RenderItem, Vector3 } from 'three'
 import { loadGlb, preview, release } from './assets.ts'
 import type { CameraSettings } from './presets.ts'
 import { directions, measure } from './framing.ts'
@@ -38,6 +38,23 @@ export interface SceneRow {
   mounts: Map<string, Object3D | null>
   labels: Set<string>
   visible: boolean
+}
+
+// Three normally groups opaque draws by material ID. Parallel GLB loads
+// allocate those IDs in completion order, changing pixels at coplanar
+// contacts between models. Group by first use in the assembled layout.
+export function sceneDrawOrder(root: Object3D) {
+  const order = new Map<Material, number>()
+  root.traverse(part => {
+    if (!(part instanceof Mesh)) return
+    for (const material of Array.isArray(part.material) ? part.material : [part.material]) {
+      if (!order.has(material)) order.set(material, order.size)
+    }
+  })
+  return (a: RenderItem, b: RenderItem) =>
+    a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder ||
+    (order.get(a.material) ?? order.size) - (order.get(b.material) ?? order.size) ||
+    a.materialVariant - b.materialVariant || a.z - b.z || a.id - b.id
 }
 
 function instance(node: SceneNode, model?: Object3D, parent?: SceneRow): SceneRow {

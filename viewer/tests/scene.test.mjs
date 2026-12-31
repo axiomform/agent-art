@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Texture, Vector3 } from 'three'
-import { loadScene, sceneSlot } from '../src/scene.ts'
+import { loadScene, sceneDrawOrder, sceneSlot } from '../src/scene.ts'
 
 function model() {
   const root = new Group()
@@ -12,6 +12,20 @@ function model() {
 function source(path, mounts = []) {
   return { path, meta: { warnings: [], mounts, bind_pose: false } }
 }
+
+test('opaque contacts keep the same draw order when GLBs finish in a different order', () => {
+  const chair = model(), floor = model()
+  const root = new Group().add(floor, chair, chair.clone())
+  const compare = sceneDrawOrder(root)
+  const items = root.children.map(({ children: [mesh] }, index) => ({
+    material: mesh.material, id: mesh.id, renderOrder: 0, groupOrder: 0, materialVariant: 0, z: 2 - index,
+  }))
+  const [ground, first, second] = items
+  assert.ok(first.material.id < ground.material.id)
+  assert.deepEqual([first, ground, second].sort(compare), [ground, second, first])
+  ground.renderOrder = 1
+  assert.ok(compare(ground, first) > 0)
+})
 
 test('a child follows the full GLB mount pose, parent yaw and scale in recipe space', async () => {
   const table = model()

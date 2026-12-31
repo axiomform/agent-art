@@ -13,7 +13,7 @@ import { cameraPanel } from './camera-panel.ts'
 import { directions, measure, type View } from './framing.ts'
 import { hasGeometry, pickRow, selectionBox } from './picking.ts'
 import { applyPreset, prepareOrbit, toPreset, type ResolvedCamera } from './presets.ts'
-import type { SceneDocument, SceneRow } from './scene.ts'
+import { sceneDrawOrder, type SceneDocument, type SceneRow } from './scene.ts'
 import { drawAxes, studioLighting, type Lighting, type Mode } from './studio.ts'
 import { SceneViews } from './views.ts'
 
@@ -438,6 +438,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
       const row = next?.rows.find(item => item.node.id === id)
       fitted = row && hasGeometry(row) ? { ...fitted, row } : undefined
     }
+    if (next && models[0] !== assets[0]) renderer.setOpaqueSort(sceneDrawOrder(models[0].root))
     assets = models
     layout = next
     labels = []
