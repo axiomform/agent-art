@@ -10,7 +10,7 @@ function Get-ViewerKey($Path, $Id) {
     # separate listener. Changes to the model itself keep the same URL.
     $identity = "$PSScriptRoot|$Path|$Id"
     if ($IsWindows) { $identity = $identity.ToUpperInvariant() }
-    foreach ($file in 'server.ps1','live.ps1','model.ps1','../../viewer/index.html',
+    foreach ($file in 'server.ps1','live.ps1','model.ps1','scene.ps1','../../viewer/index.html',
         '../../viewer/style.css','../../viewer/dist/viewer.js.gz') {
         $identity += '|' + [IO.File]::GetLastWriteTimeUtc((Join-Path $PSScriptRoot $file)).Ticks
     }

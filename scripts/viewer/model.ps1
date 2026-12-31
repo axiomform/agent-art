@@ -1,6 +1,6 @@
 # Read one complete model. A live viewer supplies the exact committed index
 # it is publishing, so a concurrent build can't change the selected revision.
-function Read-ViewerModel([string] $Path, [string] $Revision, $State) {
+function Read-ViewerModel([string] $Path, [string] $Revision, $State, [switch] $SkipPreview) {
     $directory = $Path
     $standalone = [IO.File]::Exists($Path)
     if ($standalone) {
@@ -49,7 +49,7 @@ function Read-ViewerModel([string] $Path, [string] $Revision, $State) {
         Stop-Session invalid_glb 'Invalid GLB 2.0 header or file length.'
     }
     $preview = $null
-    if ($report.artifacts.preview -ceq 'Preview.png') {
+    if (!$SkipPreview -and $report.artifacts.preview -ceq 'Preview.png') {
         $png = Join-Path ([IO.Path]::GetDirectoryName($file)) 'Preview.png'
         if ([IO.File]::Exists($png)) {
             Assert-PlainItem $png

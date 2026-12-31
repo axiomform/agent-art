@@ -6,7 +6,7 @@ import { directions, measure } from './framing.ts'
 import { resource, type ModelInfo } from './session.ts'
 import { studioFloor, surfaceModes } from './studio.ts'
 
-function release(root: Object3D) {
+export function release(root: Object3D) {
   const geometries = new Set<BufferGeometry>()
   const materials = new Set<Material>()
   const textures = new Set<Texture>()
@@ -26,8 +26,7 @@ function release(root: Object3D) {
   }
 }
 
-export async function loadAsset(path: string, signal: AbortSignal) {
-  const meta: ModelInfo = await (await resource(path + 'model.json', signal)).json()
+export async function loadGlb(path: string, signal?: AbortSignal) {
   const manager = new LoadingManager()
   manager.setURLModifier(url => {
     if (!url.startsWith('blob:') && !url.startsWith('data:')) throw new Error('请使用内嵌资源的 GLB 模型。')
@@ -35,27 +34,42 @@ export async function loadAsset(path: string, signal: AbortSignal) {
   })
   const buffer = await (await resource(path + 'Model.glb', signal)).arrayBuffer()
   const { scene: root } = await new GLTFLoader(manager).parseAsync(buffer, '')
-  try {
+  if (signal?.aborted) {
+    release(root)
     signal.throwIfAborted()
+  }
+  return root
+}
+
+// Each pane owns its helpers. A scene releases shared geometry and textures
+// once, by traversing the complete tree after restoring original materials.
+export function preview(path: string, meta: ModelInfo, root: Object3D, bounds?: Box3) {
+  const floor = bounds && studioFloor(bounds)
+  const modes = surfaceModes(root)
+  return {
+    path, meta, root, floor, setMode: modes.apply,
+    dispose() {
+      modes.dispose()
+      release(root)
+      if (floor) release(floor)
+    },
+  }
+}
+
+export async function loadAsset(path: string, signal: AbortSignal) {
+  const meta: ModelInfo = await (await resource(path + 'model.json', signal)).json()
+  const root = await loadGlb(path, signal)
+  try {
     const { triangles } = measure(root, directions.front)
     const bounds = new Box3().setFromObject(root, true)
     const size = bounds.getSize(new Vector3())
     meta.triangles ??= triangles
     meta.dimensions ??= { width: size.x, height: size.y, depth: size.z }
-    const floor = studioFloor(bounds)
-    const modes = surfaceModes(root)
-    return {
-      path, meta, root, floor, setMode: modes.apply,
-      dispose() {
-        modes.dispose()
-        release(root)
-        release(floor)
-      },
-    }
+    return preview(path, meta, root, bounds)
   } catch (error) {
     release(root)
     throw error
   }
 }
 
-export type Asset = Awaited<ReturnType<typeof loadAsset>>
+export type Asset = ReturnType<typeof preview>

@@ -136,6 +136,89 @@ try {
     $data | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $report
     $exported = Invoke-ViewerTestCommand view $copy
     Test-ViewError invalid_argument $copy -Revision 1
+    # A static scene can mix two committed versions with exports and standalone GLBs.
+    $sceneFile = Join-Path $temp '布局.scene.json'
+    $rawFile = Join-Path $temp 'standalone.glb'
+    [IO.File]::Copy($file, $rawFile)
+    $workspace = [IO.Path]::GetFileName($session)
+    $scene = @{
+        schema_version = 1
+        assets = @{
+            main = @{ path = $workspace }
+            keys = @{ path = $workspace; revision = 2 }
+            same = @{ path = "./$workspace"; revision = 1 }
+            desk = @{ path = [IO.Path]::GetFileName($copy) }
+            lamp = @{ path = 'standalone.glb' }
+        }
+        nodes = @(
+            @{ id = 'light'; asset = 'lamp'; parent = 'sword'; parent_mount = 'Grip' }
+            @{ id = 'group'; position = @(1, 0.5, -2); yaw_deg = -90; scale = 1.5 }
+            @{ id = 'sword'; asset = 'main'; parent = 'group' }
+            @{ id = 'copy'; asset = 'main'; parent = 'group'; visible = $false }
+            @{ id = 'ice'; asset = 'keys' }
+            @{ id = 'table'; asset = 'desk' }
+        )
+        view = @{ floor = $false; lighting = 'warm'; projection = 'orthographic' }
+    }
+    function Write-TestScene { $scene | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $sceneFile }
+    Write-TestScene
+    $assembly = Invoke-ViewerTestCommand view $sceneFile
+    $json = (Read-ViewerResource $assembly 'model.json').Content
+    $public = $json | ConvertFrom-Json
+    $assets = $public.assets
+    if ($assembly.live -or $assembly.kind -ne 'scene' -or $assembly.name -cne '布局' -or $public.kind -ne 'scene' -or
+        $public.live -or $public.nodes.Count -ne 6 -or $public.nodes[0].parent_mount -ne 'Grip' -or
+        $public.nodes[1].yaw_deg -ne -90 -or $public.nodes[3].visible -or $public.view.lighting -ne 'warm' -or
+        $assets.main.meta.revision -ne 1 -or $assets.keys.meta.revision -ne 2 -or $assets.keys.meta.preview -or
+        $assets.main.path -cne $assets.same.path -or $assets.main.path -cnotmatch '^\./assets/[0-9]+/$' -or
+        $json.Contains($workspace) -or $json.Contains('standalone.glb') -or $json.Contains($piece.id)) {
+        throw "Unexpected resolved scene: $json."
+    }
+    Test-ViewerBytes $assembly ($assets.main.path + 'Model.glb') $first.artifacts.glb
+    Test-ViewerBytes $assembly ($assets.keys.path + 'Model.glb') $second.artifacts.glb
+    Test-ViewerBytes $assembly ($assets.desk.path + 'Model.glb') $file
+    Test-ViewerBytes $assembly ($assets.lamp.path + 'Model.glb') $rawFile
+    foreach ($resource in 'Model.glb','state.json','standalone.glb','assets/0/Preview.png','assets/0/Report.json',
+        'assets/0/Model.glb?raw','assets/999/Model.glb','assets/0/model.glb') {
+        $null = Read-ViewerResource $assembly $resource 404
+    }
+    Test-ViewError invalid_argument $sceneFile -Revision 1
+    foreach ($bad in @(
+        @{ id = 'sword' }, @{ id = 'other'; asset = 'unknown' }, @{ id = 'other'; parent = 'none' },
+        @{ id = 'other'; parent = 'group'; parent_mount = 'Grip' }, @{ id = 'other'; position = @(0, 1) },
+        @{ id = 'other'; scale = 0 }, @{ id = 'other'; yaw_deg = '90' }, @{ id = 'other'; visible = 1 }
+    )) {
+        $scene.nodes[5] = $bad
+        Write-TestScene
+        Test-ViewError invalid_scene $sceneFile
+    }
+    $scene.nodes[5] = @{ id = 'other' }
+    $scene.nodes[1].parent = 'light'
+    Write-TestScene
+    Test-ViewError invalid_scene $sceneFile
+    $scene.nodes[1].Remove('parent')
+    foreach ($unsafe in '../standalone.glb', $file, 'https://example.org/asset.glb') {
+        $scene.assets.lamp.path = $unsafe
+        Write-TestScene
+        Test-ViewError unsafe_path $sceneFile
+    }
+    $scene = @{
+        schema_version = 1; name = 'Standalone'
+        assets = @{ only = @{ path = 'standalone.glb' } }
+        nodes = @(@{ id = 'one'; asset = 'only' })
+    }
+    Write-TestScene
+    $minimal = Invoke-ViewerTestCommand view $sceneFile
+    $manifest = (Read-ViewerResource $minimal 'model.json').Content | ConvertFrom-Json -AsHashtable
+    if ($manifest.name -cne 'Standalone' -or $manifest.view -isnot [Collections.IDictionary] -or
+        $manifest.nodes -isnot [array] -or $manifest.nodes[0].Contains('parent') -or
+        $manifest.assets.only.meta.mounts -isnot [array] -or $manifest.assets.only.meta.warnings -isnot [array]) {
+        throw 'Lost defaults or array shapes for a minimal scene.'
+    }
+    # The original snapshot remains readable even if dependencies disappear.
+    [IO.File]::Delete($rawFile)
+    Test-ViewError not_found $sceneFile
+    Test-ViewerBytes $assembly ($assets.lamp.path + 'Model.glb') $first.artifacts.glb
     $data.artifacts.glb = '../Model.glb'
     $data | ConvertTo-Json -Depth 30 | Set-Content -LiteralPath $report
     Test-ViewError invalid_report $copy
@@ -161,7 +244,7 @@ try {
     [IO.FileInfo]::new($first.artifacts.glb).IsReadOnly = $false
     [IO.File]::WriteAllText($first.artifacts.glb, 'broken')
     Test-ViewError corrupt_revision $session
-    Write-Host 'Verified hot reload, history, restore, failure recovery, URL reuse, pinned snapshots and isolated routes.'
+    Write-Host 'Verified hot reload, history, restore, failure recovery, URL reuse, scenes, pinned snapshots and isolated routes.'
 } finally {
     foreach ($process in $processes) {
         if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }

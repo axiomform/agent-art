@@ -5,6 +5,7 @@ $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . "$PSScriptRoot/../sessions/storage.ps1"
 . "$PSScriptRoot/model.ps1"
+. "$PSScriptRoot/scene.ps1"
 . "$PSScriptRoot/live.ps1"
 
 function Start-ViewerListener {
@@ -27,6 +28,7 @@ function Start-ViewerListener {
 }
 
 function Get-ViewerResource($Path, $Model, $Live) {
+    if ($Model.routes) { return $Model.routes[$Path] }
     if ($Live) {
         Update-ViewerSession $Live
         if ($Path -ceq 'state.json') { return 'application/json', $Live.json }
@@ -91,7 +93,11 @@ $started = $false
 try {
     $live = $null
     $model = $null
-    if (!$Revision -and [IO.Directory]::Exists($Target) -and [IO.File]::Exists((Join-Path $Target 'Session.json'))) {
+    if ($Target.EndsWith('.scene.json', [StringComparison]::OrdinalIgnoreCase) -and ![IO.Directory]::Exists($Target)) {
+        if ($Revision) { Stop-Session invalid_argument 'Specify the revision on each session asset in the scene.' }
+        $model = Read-ViewerScene $Target
+        $initial = $model.metadata
+    } elseif (!$Revision -and [IO.Directory]::Exists($Target) -and [IO.File]::Exists((Join-Path $Target 'Session.json'))) {
         Assert-PlainItem $Target
         $state = Read-Session $Target
         if (!$state.current) { Stop-Session not_found 'Build a successful session revision first.' }
@@ -116,6 +122,7 @@ try {
         ok = $true; command = 'view'; url = $url; process_id = $PID; idle_seconds = $idle
         name = $initial.name; revision = $initial.revision; live = [bool]$live
     }
+    if ($initial.kind) { $result.kind = $initial.kind }
     [Console]::WriteLine((ConvertTo-Json -InputObject $result -Compress))
     $started = $true
     while ($listener.IsListening) {

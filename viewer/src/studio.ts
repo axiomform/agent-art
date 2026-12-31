@@ -1,7 +1,7 @@
 import {
   Box3, CanvasTexture, DirectionalLight, HemisphereLight, Matrix4, Mesh,
   MeshBasicMaterial, MeshStandardMaterial, Object3D, PlaneGeometry, PMREMGenerator,
-  Scene, SRGBColorSpace, Vector3, WebGLRenderer, DoubleSide,
+  Scene, SRGBColorSpace, Vector3, WebGLRenderer, DoubleSide, PCFShadowMap,
 } from 'three'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
 
@@ -13,7 +13,7 @@ const lights = {
 export type Lighting = keyof typeof lights
 export type Mode = 'original' | 'clay' | 'wire'
 
-export function studioLighting(renderer: WebGLRenderer, scene: Scene, camera: Object3D) {
+export function studioLighting(renderer: WebGLRenderer, scene: Scene, camera: Object3D, bounds?: Box3) {
   // A local room provides reflections for metal without a remote HDR file.
   const environment = new RoomEnvironment()
   const pmrem = new PMREMGenerator(renderer)
@@ -23,10 +23,32 @@ export function studioLighting(renderer: WebGLRenderer, scene: Scene, camera: Ob
 
   const key = new DirectionalLight()
   const rim = new DirectionalLight()
-  key.position.set(-3, 4, 3)
+  if (bounds) {
+    // Keep shadows anchored to the layout as the camera rotates. Include
+    // initially hidden nodes so revealing them doesn't change the lighting.
+    const span = bounds.getSize(new Vector3()).length()
+    bounds.getCenter(key.target.position)
+    key.position.set(.55, 1.4, -.4).normalize().multiplyScalar(span).add(key.target.position)
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = PCFShadowMap
+    key.castShadow = true
+    const shadow = key.shadow
+    shadow.mapSize.set(2048, 2048)
+    shadow.normalBias = span * .0004
+    shadow.radius = 3
+    shadow.intensity = .85
+    shadow.camera.left = shadow.camera.bottom = -span / 2
+    shadow.camera.right = shadow.camera.top = span / 2
+    shadow.camera.near = span * .4
+    shadow.camera.far = span * 1.6
+    shadow.camera.updateProjectionMatrix()
+    scene.add(key, key.target)
+  } else {
+    key.position.set(-3, 4, 3)
+    camera.add(key, key.target)
+  }
   rim.position.set(3, 2, -3)
-  // All three lights track the camera when inspecting the back and underside.
-  camera.add(key, rim, key.target, rim.target, new HemisphereLight(0xdceaff, 0xffead8, 0.42))
+  camera.add(rim, rim.target, new HemisphereLight(0xdceaff, 0xffead8, 0.42))
   scene.add(camera)
   return (preset: Lighting) => {
     const values = lights[preset]

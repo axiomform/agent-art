@@ -1,5 +1,6 @@
 import { loadAsset } from './assets.ts'
-import { describe } from './inspection.ts'
+import { describe, scenePanel } from './inspection.ts'
+import { loadScene, type SceneDocument } from './scene.ts'
 import { createStage } from './stage.ts'
 import {
   modelSlots, resource, revisionPath, select, type ModelInfo, type Selection, type Session,
@@ -14,7 +15,7 @@ const b = element('b') as HTMLSelectElement
 const notice = element('notice')
 const status = element('status')
 const slots = modelSlots(loadAsset)
-let first: ModelInfo
+let first: ModelInfo | undefined
 let session: Session
 let selected: Selection
 let displayed: Selection | undefined
@@ -114,8 +115,11 @@ async function display(next: Selection) {
 }
 
 async function start() {
-  first = await (await resource('./model.json')).json()
-  describe([{ meta: first, path: './' }])
+  const doc: ModelInfo | SceneDocument = await (await resource('./model.json')).json()
+  if (!('kind' in doc)) {
+    first = doc
+    describe([{ meta: first, path: './' }])
+  }
   const fullscreen = element('fullscreen')
   fullscreen.hidden = !document.fullscreenEnabled
   fullscreen.onclick = () => {
@@ -126,10 +130,25 @@ async function start() {
     fullscreen.title = document.fullscreenElement ? '退出全屏' : '全屏'
     fullscreen.setAttribute('aria-label', fullscreen.title)
   }
-  if (!first.live) {
+  if (!doc.live) {
     setInterval(() => {
       if (!document.hidden) void fetch('./model.json', { method: 'HEAD' }).catch(() => {})
     }, 60000)
+    if ('kind' in doc) {
+      status.textContent = '正在组装场景…'
+      const { asset, rows, refresh, fullBounds } = await loadScene(doc)
+      show = createStage(undefined, unavailable, { lighting: doc.view.lighting, bounds: fullBounds })
+      const displayScene = () => {
+        describe([asset])
+        show([asset])
+      }
+      displayScene()
+      scenePanel(doc, rows, () => {
+        refresh()
+        displayScene()
+      })
+      return
+    }
     show = createStage(undefined, unavailable)
     const assets = await slots(['./'])
     if (assets) {

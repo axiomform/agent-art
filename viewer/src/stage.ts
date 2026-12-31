@@ -1,5 +1,5 @@
 import {
-  MathUtils, NeutralToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
+  type Box3, MathUtils, NeutralToneMapping, OrthographicCamera, Scene, SRGBColorSpace, Vector3, WebGLRenderer,
 } from 'three'
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Asset } from './assets.ts'
@@ -14,7 +14,8 @@ function pressed(group: string, value: string) {
   }
 }
 
-export function createStage(sessionId: string | undefined, unavailable: (reason: Error) => void) {
+export function createStage(sessionId: string | undefined, unavailable: (reason: Error) => void,
+  sceneView?: { lighting?: Lighting, bounds: Box3 }) {
   const viewport = element('viewport') as HTMLCanvasElement
   const axes = element('axes') as HTMLCanvasElement
   const tools = element('tools')
@@ -34,10 +35,11 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   controls.maxZoom = 20
   controls.rotateSpeed = .65
   controls.autoRotateSpeed = 1.5
-  const lighting = studioLighting(renderer, scene, camera)
-  lighting('studio')
+  const lighting = studioLighting(renderer, scene, camera, sceneView?.bounds)
   const spin = element('spin')
   const selector = element('lighting') as HTMLSelectElement
+  selector.value = sceneView?.lighting ?? 'studio'
+  lighting(selector.value as Lighting)
   const storageKey = sessionId && 'agentart.camera.' + sessionId
   let frame: Framing
   let assets: Asset[] = []
@@ -72,9 +74,11 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
       const { root, floor } = assets[index]
       renderer.setViewport(x, viewport.clientHeight - y - h, w, h)
       renderer.setScissor(x, viewport.clientHeight - y - h, w, h)
-      scene.add(root, floor)
+      scene.add(root)
+      if (floor) scene.add(floor)
       renderer.render(scene, camera)
-      scene.remove(root, floor)
+      scene.remove(root)
+      if (floor) scene.remove(floor)
     })
     renderer.setScissorTest(false)
     drawAxes(axes, camera.matrixWorldInverse)
@@ -125,7 +129,8 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
   }
   function fit(eye: Vector3, view: View) {
     rotate(false)
-    const result = measure(assets.map(a => a.root), eye)
+    const empty = sceneView && !assets[0].meta.triangles
+    const result = measure(assets.map(a => a.root), eye, empty)
     frame = { extent: result.extent, view }
     applyFrame(camera, controls.target, result, eye)
     controls.update()
@@ -133,7 +138,10 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     resize()
     saveCamera()
   }
-  function initial() { return assets.at(-1)!.meta.overview ? new Vector3(.7, 1.45, -1) : directions.free }
+  function initial() {
+    if (sceneView) return new Vector3(.7, 1.1, -1)
+    return assets.at(-1)!.meta.overview ? new Vector3(.7, 1.45, -1) : directions.free
+  }
   function fitCurrent() { fit(camera.position.clone().sub(controls.target), frame.view) }
   function zoom(factor: number) {
     camera.zoom = MathUtils.clamp(camera.zoom * factor, controls.minZoom, controls.maxZoom)
@@ -171,7 +179,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     if (bg) {
       pressed('bg', bg)
       main.dataset.background = bg
-      assets.forEach(a => { a.floor.visible = bg !== 'black' })
+      for (const asset of assets) if (asset.floor) asset.floor.visible = bg !== 'black'
     }
     invalidate()
   })
@@ -196,7 +204,7 @@ export function createStage(sessionId: string | undefined, unavailable: (reason:
     markers.replaceChildren()
     assets.forEach((asset, index) => {
       asset.setMode(mode)
-      asset.floor.visible = main.dataset.background !== 'black'
+      if (asset.floor) asset.floor.visible = main.dataset.background !== 'black'
       for (const { name, position: [x, y, z] } of asset.meta.mounts) {
         const node = document.createElement('span')
         node.textContent = name

@@ -20,6 +20,10 @@
     <strong>agent-art</strong>
     <h1 id="name">模型预览</h1>
     <span class="tag" id="revision" hidden></span>
+    <button type="button" id="scene-toggle" popovertarget="scene-panel" aria-label="场景" title="场景 · 显示或隐藏节点" hidden>
+      <svg viewBox="0 0 24 24"><path d="m12 3 10 5-10 5L2 8zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>
+      <span>场景</span>
+    </button>
     <button type="button" id="mounts" title="显示模型挂点" aria-label="挂点" aria-pressed="false" hidden>
       <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
       <span>挂点</span>
@@ -32,6 +36,14 @@
       <svg viewBox="0 0 24 24"><path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/></svg>
     </button>
   </header>
+  <section popover id="scene-panel" aria-label="场景节点">
+    <div class="scene-heading">
+      <b>场景</b>
+      <span id="scene-count"></span>
+      <button type="button" id="reset-visibility" title="恢复场景文件中的可见性">重置</button>
+    </div>
+    <div id="scene-nodes"></div>
+  </section>
   <section id="history" aria-label="版本历史" hidden>
     <button type="button" id="follow" title="跟随会话当前版本" aria-pressed="true"></button>
     <div id="revisions">
@@ -118,6 +130,7 @@
   </main>
 
   <footer>
+    <span id="instance-count" hidden></span>
     <div id="summary" aria-live="polite"></div>
     <span id="pose" hidden>静态绑定姿势</span>
     <button type="button" id="inspect" hidden>详情</button>
