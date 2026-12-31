@@ -99,6 +99,7 @@ try {
         $scene = @{ path = $Target; id = $id; current = Read-ViewerScene $Target $id }
         $model = @{ scene = $scene }
         $initial = $scene.current.metadata
+        if ($env:AGENT_ART_VIEW_CAMERA) { Assert-SceneCameraId $initial.view $env:AGENT_ART_VIEW_CAMERA }
     } elseif (!$Revision -and [IO.Directory]::Exists($Target) -and [IO.File]::Exists((Join-Path $Target 'Session.json'))) {
         Assert-PlainItem $Target
         $state = Read-Session $Target

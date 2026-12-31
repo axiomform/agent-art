@@ -18,6 +18,87 @@ function Assert-SceneNumber($Value, $Label) {
     }
 }
 
+function Assert-ScenePoint($Value, $Label) {
+    if ($Value -isnot [array] -or $Value.Count -ne 3) {
+        Stop-Session invalid_scene "Expected [x, y, z] for $Label."
+    }
+    foreach ($part in $Value) { Assert-SceneNumber $part $Label }
+}
+
+function Assert-SceneLens($Value, $Label) {
+    if ($Value.Contains('projection') -and ($Value.projection -isnot [string] -or
+        $Value.projection -cnotin 'orthographic','perspective')) {
+        Stop-Session invalid_scene "Expected orthographic or perspective for $Label.projection."
+    }
+    if ($Value.Contains('fov_deg')) {
+        Assert-SceneNumber $Value.fov_deg "$Label.fov_deg"
+        if ($Value.fov_deg -lt 15 -or $Value.fov_deg -gt 100) {
+            Stop-Session invalid_scene "Expected $Label.fov_deg between 15 and 100."
+        }
+    }
+}
+
+function Assert-SceneCameras($View) {
+    if ($View.Contains('reference_size')) {
+        $size = $View.reference_size
+        if ($size -isnot [array] -or $size.Count -ne 2 -or $size[0] -isnot [long] -or
+            $size[1] -isnot [long] -or $size[0] -le 0 -or $size[1] -le 0) {
+            Stop-Session invalid_scene 'Expected [width, height] in positive integer pixels for view.reference_size.'
+        }
+    }
+    if ($View.Contains('cameras') -and $View.cameras -isnot [array]) {
+        Stop-Session invalid_scene 'Expected an array for view.cameras.'
+    }
+    $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($camera in $View.cameras) {
+        Assert-SceneObject $camera @('id','name','projection','fov_deg','ortho_height','target',
+            'position','yaw_deg','pitch_deg','distance') 'camera'
+        Assert-SceneString $camera.id 'camera id'
+        $label = "camera '$($camera.id)'"
+        if (!$ids.Add($camera.id)) { Stop-Session invalid_scene "Duplicate $label." }
+        if ($camera.Contains('name')) { Assert-SceneString $camera.name "$label name" }
+        Assert-SceneLens $camera $label
+        $projection = $camera.projection ?? $View.projection ?? 'orthographic'
+        if ($projection -eq 'orthographic') {
+            if ($camera.Contains('fov_deg')) { Stop-Session invalid_scene "Unexpected fov_deg for orthographic $label." }
+            Assert-SceneNumber $camera.ortho_height "$label ortho_height"
+            if ($camera.ortho_height -le 0) { Stop-Session invalid_scene "Expected a positive ortho_height for $label." }
+        } elseif ($camera.Contains('ortho_height')) {
+            Stop-Session invalid_scene "Unexpected ortho_height for perspective $label."
+        }
+        Assert-ScenePoint $camera.target "$label target"
+        if ($camera.Contains('position')) {
+            if ($camera.Contains('yaw_deg') -or $camera.Contains('pitch_deg') -or $camera.Contains('distance')) {
+                Stop-Session invalid_scene "Specify position or yaw_deg, pitch_deg and distance for $label."
+            }
+            Assert-ScenePoint $camera.position "$label position"
+            if ($camera.position[0] -eq $camera.target[0] -and $camera.position[1] -eq $camera.target[1] -and
+                $camera.position[2] -eq $camera.target[2]) {
+                Stop-Session invalid_scene "Position and target must differ for $label."
+            }
+        } else {
+            foreach ($field in 'yaw_deg','pitch_deg','distance') { Assert-SceneNumber $camera[$field] "$label $field" }
+            if ($camera.pitch_deg -lt -90 -or $camera.pitch_deg -gt 90) {
+                Stop-Session invalid_scene "Expected pitch_deg between -90 and 90 for $label."
+            }
+            if ($camera.distance -le 0) { Stop-Session invalid_scene "Expected a positive distance for $label." }
+        }
+    }
+    if ($View.Contains('default_camera')) {
+        Assert-SceneString $View.default_camera 'view.default_camera'
+        if (!$ids.Contains($View.default_camera)) {
+            Stop-Session invalid_scene "Unknown view.default_camera '$($View.default_camera)'."
+        }
+    }
+}
+
+function Assert-SceneCameraId($View, [string] $Id) {
+    foreach ($camera in $View.cameras) {
+        if ($camera.id.Equals($Id)) { return }
+    }
+    Stop-Session invalid_argument "Unknown camera '$Id'."
+}
+
 function Assert-SceneDocument($Document) {
     Assert-SceneObject $Document @('schema_version','name','assets','nodes','view') 'the scene'
     if ($Document.schema_version -isnot [long] -or $Document.schema_version -ne 1) {
@@ -30,18 +111,11 @@ function Assert-SceneDocument($Document) {
     }
     if (!$Document.Contains('view')) { $Document.view = @{} }
     $view = $Document.view
-    Assert-SceneObject $view @('lighting','floor','projection','fov_deg') 'view'
+    Assert-SceneObject $view @('lighting','floor','projection','fov_deg','reference_size','cameras','default_camera') 'view'
+    Assert-SceneLens $view 'view'
+    Assert-SceneCameras $view
     if ($view.Contains('lighting') -and ($view.lighting -isnot [string] -or $view.lighting -cnotin 'studio','warm','cool')) {
         Stop-Session invalid_scene 'Expected studio, warm or cool for view.lighting.'
-    }
-    if ($view.Contains('projection') -and ($view.projection -isnot [string] -or $view.projection -cnotin 'orthographic','perspective')) {
-        Stop-Session invalid_scene 'Expected orthographic or perspective for view.projection.'
-    }
-    if ($view.Contains('fov_deg')) {
-        Assert-SceneNumber $view.fov_deg 'view.fov_deg'
-        if ($view.fov_deg -lt 15 -or $view.fov_deg -gt 100) {
-            Stop-Session invalid_scene 'Expected view.fov_deg between 15 and 100.'
-        }
     }
     if ($view.Contains('floor') -and $view.floor -isnot [bool]) {
         Stop-Session invalid_scene 'Expected a boolean for view.floor.'
@@ -62,12 +136,7 @@ function Assert-SceneDocument($Document) {
             if (!$Document.assets.Contains($node.asset)) { Stop-Session invalid_scene "Node '$id' has unknown asset '$($node.asset)'." }
             $hasModel = $true
         }
-        if ($node.Contains('position')) {
-            if ($node.position -isnot [array] -or $node.position.Count -ne 3) {
-                Stop-Session invalid_scene "Expected [x, y, z] for node '$id' position."
-            }
-            foreach ($part in $node.position) { Assert-SceneNumber $part "node '$id' position" }
-        }
+        if ($node.Contains('position')) { Assert-ScenePoint $node.position "node '$id' position" }
         if ($node.Contains('yaw_deg')) { Assert-SceneNumber $node.yaw_deg "node '$id' yaw_deg" }
         if ($node.Contains('scale')) {
             Assert-SceneNumber $node.scale "node '$id' scale"

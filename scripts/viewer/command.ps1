@@ -41,15 +41,19 @@ $acquired = $false
 $record = $null
 try {
     foreach ($key in $Options.Keys) {
-        if ($key -notin 'Command','Target','Revision','Json' -and
+        if ($key -notin 'Command','Target','Revision','Camera','Json' -and
             $key -notin [System.Management.Automation.PSCmdlet]::CommonParameters) {
             Stop-Session invalid_argument "Unexpected argument '$key' for view."
         }
     }
     $target = Get-LocalPath $Options.Target
     $state = $null
-    if (!$Options.ContainsKey('Revision') -and $target.EndsWith('.scene.json', [StringComparison]::OrdinalIgnoreCase) -and
-        ![IO.Directory]::Exists($target)) {
+    $isScene = $target.EndsWith('.scene.json', [StringComparison]::OrdinalIgnoreCase) -and ![IO.Directory]::Exists($target)
+    if ($Options.ContainsKey('Camera') -and (!$isScene -or [string]::IsNullOrWhiteSpace($Options.Camera))) {
+        Stop-Session invalid_argument '-Camera requires a camera ID and a *.scene.json file.'
+    }
+    if ($isScene) {
+        if ($Options.ContainsKey('Revision')) { Stop-Session invalid_argument 'Specify the revision on each session asset in the scene.' }
         . "$PSScriptRoot/scene.ps1"
         $state = @{ kind = 'scene'; id = Get-SceneId $target }
     } elseif (!$Options.ContainsKey('Revision') -and [IO.Directory]::Exists($target) -and
@@ -72,7 +76,9 @@ try {
             if ($state.kind -eq 'scene') {
                 . "$PSScriptRoot/model.ps1"
                 $existing.kind = 'scene'
-                $existing.name = (Read-ViewerScene $target $state.id).metadata.name
+                $doc = (Read-ViewerScene $target $state.id).metadata
+                if ($Options.Camera) { Assert-SceneCameraId $doc.view $Options.Camera }
+                $existing.name = $doc.name
             } else {
                 [void](Read-Revision $target (Read-Session $target) $existing.revision)
             }
@@ -94,6 +100,8 @@ try {
     if ($Options.ContainsKey('Revision')) {
         $start.ArgumentList.Add([string](Get-RevisionNumber $Options.Revision))
     }
+    # Pass IDs verbatim. pwsh -File can treat e.g. "false" as a boolean or "-Revision" as a switch.
+    $start.Environment['AGENT_ART_VIEW_CAMERA'] = [string]$Options.Camera
     $process = [Diagnostics.Process]::Start($start)
     $process.StandardInput.Close()
     $ready = $process.StandardOutput.ReadLineAsync()

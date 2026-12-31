@@ -18,11 +18,17 @@ Manage creative sessions, build recipes or view a finished model.
 ./scripts/agent-art.ps1 view $sessionPath -Json
 .EXAMPLE
 ./scripts/agent-art.ps1 view $sessionPath -Revision 1 -Json
+.EXAMPLE
+./scripts/agent-art.ps1 scene validate ./room.scene.json -Json
+.EXAMPLE
+./scripts/agent-art.ps1 scene cameras ./room.scene.json -Json
+.EXAMPLE
+./scripts/agent-art.ps1 view ./room.scene.json -Camera entrance
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('doctor', 'inspect', 'export', 'preview', 'session', 'view')]
+    [ValidateSet('doctor', 'inspect', 'export', 'preview', 'session', 'view', 'scene')]
     [string] $Command,
     [Parameter(Position = 1)]
     [string] $Target,
@@ -48,6 +54,7 @@ param(
     [string] $Brief,
     [string] $Message,
     [string] $Revision,
+    [string] $Camera,
     [switch] $Reframe,
     [switch] $DefaultMaterial,
     [switch] $Backup,
@@ -61,11 +68,28 @@ if ($Command -eq 'doctor') {
     & "$PSScriptRoot/doctor.ps1" $PSBoundParameters
     exit $LASTEXITCODE
 }
-if ($Command -eq 'view') {
-    $result = & "$PSScriptRoot/viewer/command.ps1" $PSBoundParameters
+if ($Command -in 'view','scene') {
+    if ($Command -eq 'view') {
+        $result = & "$PSScriptRoot/viewer/command.ps1" $PSBoundParameters
+        if ($result.ok -and $Camera) {
+            # Keep the fragment out of the shared listener receipt and HTTP requests.
+            $result.url += '#camera=' + [uri]::EscapeDataString($Camera)
+        }
+    } else {
+        $result = & "$PSScriptRoot/viewer/inspect.ps1" $PSBoundParameters
+    }
     if ($Json) { ConvertTo-Json -InputObject $result -Depth 8 -Compress }
-    elseif ($result.ok) { $result.url }
-    else { "Error [$($result.code)] $($result.error)" }
+    elseif (!$result.ok) { "Error [$($result.code)] $($result.error)" }
+    elseif ($Command -eq 'view') { $result.url }
+    elseif ($result.command -eq 'cameras') {
+        if (!$result.cameras.Count) { 'No named cameras.' }
+        foreach ($item in $result.cameras) {
+            $mark = if ($item.id.Equals($result.default_camera)) { '*' } else { ' ' }
+            "$mark $($item.id)  $($item.name)".TrimEnd()
+        }
+    } else {
+        "$($result.name) ($($result.status)) - $($result.asset_count) assets, $($result.node_count) nodes, $($result.camera_count) cameras"
+    }
     if (!$result.ok) { exit 1 }
     exit 0
 }
@@ -81,7 +105,7 @@ if ($Command -eq 'session') {
 }
 
 if ($Unexpected) { throw "Unexpected arguments: $Unexpected." }
-foreach ($parameter in 'SessionPath','First','Second','Root','Brief','Message','Revision','Reframe','DefaultMaterial','Backup','Json') {
+foreach ($parameter in 'SessionPath','First','Second','Root','Brief','Message','Revision','Camera','Reframe','DefaultMaterial','Backup','Json') {
     if ($PSBoundParameters.ContainsKey($parameter)) { throw "Unexpected parameter '$parameter' for $Command." }
 }
 if ($Target -and !$Recipe) { $Recipe = $Target }

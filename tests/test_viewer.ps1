@@ -13,7 +13,7 @@ function Invoke-ViewerTestCommand {
         if ($result.process_id -notin $processes.Id) {
             $processes.Add([Diagnostics.Process]::GetProcessById($result.process_id))
         }
-        if ($result.url -cnotmatch '^http://127\.0\.0\.1:\d+/[0-9a-f]{32}/$' -or $result.idle_seconds -le 0) {
+        if ($result.url -cnotmatch '^http://127\.0\.0\.1:\d+/[0-9a-f]{32}/(#camera=\S+)?$' -or $result.idle_seconds -le 0) {
             throw "Invalid viewer endpoint $($result.url)."
         }
     }
@@ -21,7 +21,11 @@ function Invoke-ViewerTestCommand {
 }
 
 function Test-ViewError($Code) {
-    $result = & $aa view @args -Json | ConvertFrom-Json
+    Test-ViewerCommandError $Code view @args
+}
+
+function Test-ViewerCommandError($Code) {
+    $result = & $aa @args -Json | ConvertFrom-Json
     if (!$LASTEXITCODE -or $result.ok -or $result.code -ne $Code -or $result.url) {
         throw "Expected $Code for $args. Got $result."
     }
@@ -121,6 +125,7 @@ try {
     Test-ViewError not_found $session -Revision 99
     Test-ViewError invalid_argument $session -Revision 0
     Test-ViewError invalid_argument $session -Glb
+    Test-ViewError invalid_argument $session -Camera side
     Test-ViewError invalid_argument $piece.source
     $copy = [IO.Directory]::CreateDirectory("$temp/目录 'B'").FullName
     $file = Join-Path $copy 'Model.glb'
@@ -165,13 +170,41 @@ try {
         view = @{ floor = $false; lighting = 'warm'; projection = 'perspective'; fov_deg = 47.5 }
     }
     function Write-TestScene { $scene | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $sceneFile }
+    $front = @{ id = 'front'; target = @(0,0,0); yaw_deg = 21.5; pitch_deg = 50; distance = 8.5 }
+    $top = @{
+        id = '俯视 #1 & +'; name = 'Top'; projection = 'orthographic'; ortho_height = 4
+        target = @(0,0,0); position = @(0,8,0)
+    }
+    $scene.view.cameras = @($front, $top)
+    $scene.view.reference_size = @(1600, 900)
+    $scene.view.default_camera = 'front'
     Write-TestScene
+    $summary = Invoke-ViewerTestCommand scene validate $sceneFile
+    $list = Invoke-ViewerTestCommand scene cameras $sceneFile
+    if ($summary.camera_count -ne 2 -or $summary.asset_count -ne 6 -or $summary.node_count -ne 7 -or
+        $summary.process_id -or $list.url -or $list.default_camera -cne 'front' -or
+        $list.projection -ne 'perspective' -or $list.fov_deg -ne 47.5 -or $list.cameras.Count -ne 2 -or
+        $list.cameras[1].id -cne $top.id -or $list.cameras[0].pitch_deg -ne 50 -or $list.reference_size[0] -ne 1600) {
+        throw 'Scene inspection lost camera data or started a viewer.'
+    }
+    Test-ViewerCommandError invalid_argument scene cameras $sceneFile -Camera front
+    Test-ViewerCommandError invalid_argument scene validate $file
+    Test-ViewError invalid_argument $sceneFile -Camera FRONT
+    $opened = Invoke-ViewerTestCommand view $sceneFile -Camera $top.id
     $assembly = Invoke-ViewerTestCommand view $sceneFile
+    $switched = Invoke-ViewerTestCommand view $sceneFile -Camera front
+    if ($opened.process_id -ne $assembly.process_id -or $switched.process_id -ne $assembly.process_id -or
+        $opened.url -cne ($assembly.url + '#camera=' + [uri]::EscapeDataString($top.id)) -or
+        $switched.url -cne ($assembly.url + '#camera=front')) {
+        throw 'Camera selection changed the listener, leaked to its receipt or lost an encoded ID.'
+    }
     $json = (Read-ViewerResource $assembly 'model.json').Content
     $public = $json | ConvertFrom-Json
     $assets = $public.assets
     if (!$assembly.live -or $assembly.kind -ne 'scene' -or $assembly.name -cne '布局' -or $public.kind -ne 'scene' -or
         !$public.live -or !$public.scene_id -or !$public.version -or $public.nodes.Count -ne 7 -or
+        $public.view.cameras[1].ortho_height -ne 4 -or $public.view.reference_size[1] -ne 900 -or
+        $public.view.default_camera -cne 'front' -or $public.view.cameras[0].distance -ne 8.5 -or
         $public.view.projection -cne 'perspective' -or $public.view.fov_deg -ne 47.5 -or $public.nodes[0].parent_mount -ne 'Grip' -or
         $public.nodes[1].yaw_deg -ne -90 -or $public.nodes[3].visible -or $public.view.lighting -ne 'warm' -or
         $assets.main.meta.revision -ne 1 -or $assets.keys.meta.revision -ne 2 -or $assets.keys.meta.preview -or
@@ -194,16 +227,18 @@ try {
         $state.status -ne 'failed' -or !$state.message -or $state.process_id -ne $assembly.process_id) {
         throw 'Scene did not report the failed build on the followed session.'
     }
-    $scene.view = @{ projection = 'orthographic' }
+    $scene.view = @{ projection = 'orthographic'; cameras = @($top) }
     $scene.nodes[1].yaw_deg = 12
     Write-TestScene
     $state = Read-SceneState
     $edited = Read-SceneManifest
     if ($edited.version -ceq $public.version -or $edited.version -cne $state.version -or
         $edited.view.projection -ne 'orthographic' -or $edited.nodes[1].yaw_deg -ne 12 -or
+        $edited.view.cameras -isnot [array] -or $edited.view.cameras.Count -ne 1 -or
         $edited.assets.main.path -cne $assets.main.path -or $edited.assets.lamp.path -cne $assets.lamp.path) {
         throw 'Layout edit failed to reuse unchanged model URLs.'
     }
+    Test-ViewError invalid_argument $sceneFile -Camera front
     $null = Invoke-ViewerTestCommand session restore $session 2
     $moved = Read-SceneManifest
     if ($moved.version -ceq $edited.version -or $moved.assets.main.path -cne $assets.keys.path -or
@@ -229,10 +264,33 @@ try {
     $null = Invoke-ViewerTestCommand session restore $session 1
     Write-TestScene
     if ((Read-SceneManifest).assets.main.meta.revision -ne 1) { throw 'Scene did not recover after a layout repair.' }
-    foreach ($bad in @(@{ projection = 'oblique' }, @{ fov_deg = 14 }, @{ fov_deg = 101 }, @{ fov_deg = '45' })) {
+    foreach ($bad in @(
+        @{ projection = 'oblique' }, @{ fov_deg = 14 }, @{ fov_deg = 101 }, @{ fov_deg = '45' },
+        @{ cameras = $front }, @{ cameras = @($top,$top) }, @{ default_camera = 'missing' },
+        @{ reference_size = @(1,2,3) }, @{ reference_size = @(640,0) }, @{ reference_size = @(3.5,4) },
+        @{ cameras = @($front) }, @{ cameras = @($top + @{ fov_deg = 40 }) }
+    )) {
         $scene.view = $bad
         Write-TestScene
         Test-ViewError invalid_scene $sceneFile
+    }
+    foreach ($change in @(
+        @{ id = ' ' }, @{ name = 12 }, @{ distance = 0 }, @{ yaw_deg = '0' }, @{ pitch_deg = -91 },
+        @{ target = @(1,2) }, @{ target = @(0,0,$null) }, @{ position = @(0,2,3) },
+        @{ roll_deg = 0 }, @{ projection = 'unknown' }, @{ fov_deg = 101 }, @{ ortho_height = 1 },
+        @{ projection = 'orthographic'; ortho_height = 0 }
+    )) {
+        $entry = $front.Clone()
+        foreach ($key in $change.Keys) { $entry[$key] = $change[$key] }
+        $scene.view = @{ projection = 'perspective'; cameras = @($entry) }
+        Write-TestScene
+        Test-ViewerCommandError invalid_scene scene validate $sceneFile
+    }
+    $scene.view = @{ cameras = @(@{ id = 'duplicate'; ortho_height = 2; target = @(1,2,3); position = @(1,2,3) }) }
+    Write-TestScene
+    Test-ViewerCommandError invalid_scene scene cameras $sceneFile
+    if ((Read-SceneState).status -ne 'failed' -or (Read-SceneManifest).view.cameras[0].id -cne $top.id) {
+        throw 'An invalid camera replaced the last complete scene.'
     }
     $scene.view = @{}
     Test-ViewError invalid_argument $sceneFile -Revision 1
@@ -262,6 +320,8 @@ try {
     }
     Write-TestScene
     $minimal = Invoke-ViewerTestCommand view $sceneFile
+    $empty = Invoke-ViewerTestCommand scene cameras $sceneFile
+    if ($empty.cameras -isnot [array] -or $empty.cameras.Count) { throw 'Expected an empty camera list.' }
     if ($minimal.url -cne $assembly.url -or $minimal.name -cne 'Standalone' -or
         (Read-SceneState).status -ne 'ready') { throw 'Scene did not reuse the listener after layout changes.' }
     $manifest = (Read-ViewerResource $minimal 'model.json').Content | ConvertFrom-Json -AsHashtable
@@ -280,6 +340,7 @@ try {
     }
     [IO.File]::Delete($rawFile)
     Test-ViewError not_found $sceneFile
+    Test-ViewerCommandError not_found scene validate $sceneFile
     if ((Read-SceneState).status -ne 'failed') { throw 'Missing asset did not raise a scene warning.' }
     Test-ViewerBytes $assembly ($replaced.assets.only.path + 'Model.glb') $second.artifacts.glb
     Test-ViewerBytes $assembly ($assets.lamp.path + 'Model.glb') $first.artifacts.glb
@@ -308,7 +369,7 @@ try {
     [IO.FileInfo]::new($first.artifacts.glb).IsReadOnly = $false
     [IO.File]::WriteAllText($first.artifacts.glb, 'broken')
     Test-ViewError corrupt_revision $session
-    Write-Host 'Verified hot reload, history, restore, failure recovery, URL reuse, scenes, pinned snapshots and isolated routes.'
+    Write-Host 'Verified hot reload, history, restore, failure recovery, URL reuse, scenes, cameras, pinned snapshots and isolated routes.'
 } finally {
     foreach ($process in $processes) {
         if (!$process.HasExited) { $process.Kill(); $process.WaitForExit() }
