@@ -92,14 +92,7 @@ timestamp and object IDs using Blender internals. Recheck those hooks when
 upgrading Blender.
 
 The [session tests](tests/test_sessions.ps1) use temporary workspaces and
-standalone recipes. The optional [AgentMMO checks](tests/test_session_host.ps1)
-use this checkout's engine for shield framing, staff mounts, character color
-variants and a courtyard overview. They also run the host generator with
-`--check` for all 13 targets. No host is needed for the default suite.
-
-```powershell
-pwsh -File scripts/verify.ps1 -AgentMMORoot ../magic-world
-```
+standalone recipes. The default suite runs without a host project.
 
 ## Try the modelling examples
 
@@ -340,13 +333,17 @@ starts at revision 1 with its own ID, the selected source, brief and unchanged
 artifacts. `origin` identifies the original session and revision. Other
 versions, the live draft and build logs stay in the source workspace.
 
+To try a host import locally, use `examples/` as the import root. Save
+`from arcane_lantern import build` in `Build/light.py`. The session copies
+this short recipe and loads the lantern module from the import root.
+
 ```powershell
-$art = (Resolve-Path ../magic-world/Client/Art).Path
-$staff = & $aa session new Staff -ImportRoot $art -Recipe "$art/assets/player_equipment.py" `
-    -Entry staff -Json | ConvertFrom-Json
-& $aa session build $staff.session_path
-& $aa session save $staff.session_path -Revision 1 -OutputDirectory ./Build/SavedStaff
-& $aa session build ./Build/SavedStaff -ImportRoot $art
+$aa = './scripts/agent-art.ps1'
+$art = (Resolve-Path ./examples).Path
+$light = & $aa session new Light -ImportRoot $art -Recipe ./Build/light.py -Json | ConvertFrom-Json
+& $aa session build $light.session_path
+& $aa session save $light.session_path -Revision 1 -OutputDirectory ./Build/SavedLight
+& $aa session build ./Build/SavedLight -ImportRoot $art
 ```
 
 The loader searches the engine, frozen recipe directory and host import
@@ -427,26 +424,12 @@ images or GLB. Older files may remain when requesting fewer outputs.
 | `-ImportRoot <directory>` | Add the host's Python import root after the recipe directory. |
 | `-BlenderPath <executable>` | Use an existing installation of the pinned version. |
 
-For example, given a sibling checkout at `../magic-world`, preview the staff
-directly from the recipe without running the game's generator or Unity.
+For a one-off preview of the [host import example](#save-a-version-and-rebind-host-imports),
+pass the same import root directly to `preview`. If a builder requires project
+data, supply it inside the recipe's zero-argument `build()` function.
 
 ```powershell
-$art = (Resolve-Path ../magic-world/Client/Art).Path
-./scripts/agent-art.ps1 preview "$art/assets/player_equipment.py" -Entry staff -Glb `
-    -ImportRoot $art -BlenderPath (& "$art/blender.ps1")
-```
-
-For builders that need project data, use a short wrapper with a
-zero-argument entry. For example, save this in `Build/map.py` and run
-`./scripts/agent-art.ps1 preview Build/map.py -ImportRoot $art -Layout overview`
-with the local Blender installation.
-
-```python
-from assets import courtyard
-from assets.navigation import NavigationSource
-
-def build():
-    return courtyard.build(NavigationSource("Courtyard"))
+./scripts/agent-art.ps1 preview Build/light.py -ImportRoot ./examples -Glb
 ```
 
 See the [preview API](API.md#preview-a-model) for view directions, units
