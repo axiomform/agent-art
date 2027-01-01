@@ -10,7 +10,7 @@ The [suite](scripts/verify.ps1) runs `doctor` in the selected Python
 environment and checks four boundaries.
 
 - [Geometry](tests/test_geometry.py) checks path snapshots, open and
-  closed contours, coordinate validation and stroke options without Skia.
+  closed contours, stroke options, gradients and scope validation without Skia.
 - [Rendering](tests/test_rendering.py) checks one-pixel bars at odd and
   even sizes, fractional placement, clipping, even-odd fill and low-alpha
   colors after PNG encoding. Adjoining translucent faces must keep their
@@ -19,6 +19,8 @@ environment and checks four boundaries.
   transparent pixels. Flat and mixed sample blocks must give the expected
   RGBA values across strip boundaries. Stroke checks cover thin lines,
   caps, joins, outline placement, curved holes and overlapping colors.
+  [Compositing](tests/test_compositing.py) covers nested transforms and
+  clips, gradient coordinates, clamping and premultiplied fades.
 - [Recipes and CLI](tests/test_drawing.py) check paint order, the upward Y
   axis, entry points, invalid inputs, failure diagnostics and report
   contents. Recipe logging must leave JSON output readable. For the
@@ -47,8 +49,10 @@ machine. Use the same interpreter, dependencies and options on both revisions.
 ```
 
 Each row reports medians from five fresh processes by default. The cases
-cover the crystal, feather and key, 256 translucent discs and 32 translucent polygons of 64
-vertices each. The synthetic drawings compare separated shapes with the
+include all six recipes in [examples](examples). Compare `solid`, `linear`
+and `radial` for the same full-canvas rectangle with different paints.
+The other cases use 256 translucent discs or 32 translucent polygons of 64
+vertices each. They compare separated shapes with the
 same shapes clustered at the center. The default sizes are 43, 256 and
 1024 pixels.
 
@@ -57,6 +61,7 @@ same shapes clustered at the center. The default sizes are 43, 256 and
   downsampling, alpha conversion and construction of the Pillow image.
   The stage timers run inside this interval. Allocation can defer memory
   costs until the first draw. Medians need not add up to the total.
+  The drawing timer includes path construction and shader evaluation.
 - `png` measures the first transparent PNG encoded in memory. The benchmark
   excludes PowerShell, disk output and preview compositing.
 - Times are in milliseconds. `peak_mib` is the process peak working set in MiB.

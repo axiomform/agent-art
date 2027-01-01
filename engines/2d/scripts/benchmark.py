@@ -11,13 +11,14 @@ from time import perf_counter_ns
 
 
 ENGINE = Path(__file__).resolve().parents[1]
-EXAMPLES = ("crystal", "feather", "key")
-CASES = (*EXAMPLES, "isolated-discs", "overlapping-discs", "isolated-polygons", "overlapping-polygons")
+EXAMPLES = ("crystal", "feather", "key", "magic_circle", "potion", "flame")
+CASES = (*EXAMPLES, "solid", "linear", "radial", "isolated-discs", "overlapping-discs",
+         "isolated-polygons", "overlapping-polygons")
 SIZES = (43, 256, 1024)
 
 
 def recipe(case):
-    from agentart.drawing import Canvas
+    from agentart.drawing import Canvas, LinearGradient, RadialGradient
 
     if case in EXAMPLES:
         source = ENGINE / f"examples/{case}.py"
@@ -25,8 +26,19 @@ def recipe(case):
         sys.argv = [str(source)]
         return runpy.run_path(str(source))["build"]()
 
-    # Move the same shapes closer together without changing their areas.
     canvas = Canvas()
+    if case in ("solid", "linear", "radial"):
+        # Hold area and geometry fixed to expose shader and reduction costs.
+        stops = [(0, "#70F5EE"), (.5, "#1788FFCC"), (1, "#4620DA44")]
+        fill = stops[0][1]
+        if case == "linear":
+            fill = LinearGradient((0, 0), (100, 100), stops)
+        elif case == "radial":
+            fill = RadialGradient((50, 50), 71, stops)
+        canvas.rect((0, 0), 100, 100, fill=fill)
+        return canvas
+
+    # Move the same shapes closer together without changing their areas.
     discs = case.endswith("discs")
     for k in range(256 if discs else 32):
         x, y = (k % 16) * 6 + 5, (k // 16) * 6 + 5

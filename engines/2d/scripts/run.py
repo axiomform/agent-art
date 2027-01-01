@@ -88,7 +88,7 @@ def build(args):
             background.alpha_composite(drawing)
             background.convert("RGB").save(stage / files["preview"])
         report = dict(engine="2d", schema_version=1, name=name, entry=args.entry, canvas_size=canvas.size,
-                      shape_count=len(canvas.shapes), size=args.size, artifacts=files)
+                      shape_count=canvas.shape_count, size=args.size, artifacts=files)
         (stage / "Report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
         for filename in [*files.values(), "Report.json"]:
             (stage / filename).replace(output / filename)

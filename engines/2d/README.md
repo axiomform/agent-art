@@ -38,5 +38,26 @@ on the border and check how much space remains in the hole. Preview
 each change in a fresh directory. Keep the source with any helpers
 you import.
 
+## Place a motif or light a surface
+
+Try a [transform or clip](API.md#transform-and-clip) to reuse geometry
+and a [gradient](API.md#gradients) for smooth changes in color or opacity.
+
+```powershell
+./scripts/agent-art.ps1 2d preview engines/2d/examples/magic_circle.py -Size 256
+./scripts/agent-art.ps1 2d preview engines/2d/examples/potion.py -Size 256
+./scripts/agent-art.ps1 2d preview engines/2d/examples/flame.py -Size 256
+```
+
+In `Build/2d/Preview/`, open `Preview.png` under each recipe's name.
+Try these changes on copies and use a fresh output directory for each.
+
+- Set `spokes` to 6 in the [magic circle](examples/magic_circle.py)
+  and count the mirrored petals.
+- Set `level` to 30 in the [potion](examples/potion.py) and check
+  that the liquid stays inside the glass.
+- Adjust the `halo` colors in the [flame](examples/flame.py) and
+  compare the glow on light and dark backgrounds.
+
 See the [Python API and report](API.md), [architecture](ARCHITECTURE.md),
 [tests](TESTING.md) and [project guidance](AGENTS.md).

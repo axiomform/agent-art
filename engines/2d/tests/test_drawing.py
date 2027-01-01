@@ -117,7 +117,9 @@ class DrawingTest(unittest.TestCase):
                 "def empty(): return Canvas()\n"
                 "def badge():\n"
                 "    c = Canvas()\n"
-                "    c.disc((50,50), 40, fill='#ABCDE0')\n"
+                "    with c.transform(translate=(50,50)):\n"
+                "        c.disc((0,0), 40, fill='#ABCDE0')\n"
+                "        c.disc((0,0), 10, fill='#112233')\n"
                 "    return c\n"
             )
             args = ["export", source, "-OutputDirectory", Path(temp) / "out"]
@@ -126,6 +128,7 @@ class DrawingTest(unittest.TestCase):
             drawing = Path(result["artifacts"]["drawing"])
             before = report.read_bytes(), drawing.read_bytes()
             self.assertEqual(json.loads(before[0])["entry"], "badge")
+            self.assertEqual(json.loads(before[0])["shape_count"], 2)
             self.assertIn("Expected Canvas", self.cli(*args, success=False)["error"])
             empty = self.cli(*args, "-Entry", "empty", success=False)
             self.assertEqual(empty["code"], "drawing_failed")

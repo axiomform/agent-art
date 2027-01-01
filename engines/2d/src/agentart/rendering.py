@@ -8,7 +8,8 @@ import numpy as np
 from PIL import Image
 import skia
 
-from .drawing import Canvas, Disc, Ellipse, PathShape, Polygon, Rectangle
+from .drawing import Canvas, Clip, Disc, Ellipse, PathShape, Polygon, Rectangle, Transform
+from .paints import LinearGradient, RadialGradient
 from ._pixels import to_image
 
 
@@ -45,9 +46,33 @@ def _outline(shape):
     raise TypeError(f"Unknown drawing operation {type(shape).__name__}")
 
 
+def _visible(color):
+    if isinstance(color, (LinearGradient, RadialGradient)):
+        return any(rgba[3] for _, rgba in color.stops)
+    return color is not None and color[3] != 0
+
+
+def _argb(rgba):
+    r, g, b, a = rgba
+    return skia.ColorSetARGB(a, r, g, b)
+
+
+def _shader(gradient):
+    colors = [_argb(color) for _, color in gradient.stops]
+    offsets = [offset for offset, _ in gradient.stops]
+    # Keep the hue of a translucent fade independent of RGB at zero alpha.
+    flags = int(skia.GradientShader.kInterpolateColorsInPremul_Flag)
+    if isinstance(gradient, LinearGradient):
+        return skia.GradientShader.MakeLinear([gradient.start, gradient.end], colors, offsets, flags=flags)
+    return skia.GradientShader.MakeRadial(gradient.center, gradient.radius, colors, offsets, flags=flags)
+
+
 def _paint(color, stroke=None):
     paint = skia.Paint(AntiAlias=True)
-    paint.setColor4f(skia.Color4f(*(channel / 255 for channel in color)))
+    if isinstance(color, (LinearGradient, RadialGradient)):
+        paint.setShader(_shader(color))
+    else:
+        paint.setColor4f(skia.Color4f(*(channel / 255 for channel in color)))
     if stroke:
         paint.setStyle(skia.Paint.kStroke_Style)
         paint.setStrokeWidth(stroke.width)
@@ -82,7 +107,7 @@ def _split_edges(points, vertices):
 def _polygons(shapes):
     bounds = {}
     for i, shape in enumerate(shapes):
-        if isinstance(shape, Polygon) and shape.fill and shape.fill[3]:
+        if isinstance(shape, Polygon) and _visible(shape.fill):
             xs, ys = zip(*shape.points)
             bounds[i] = min(xs), min(ys), max(xs), max(ys)
 
@@ -119,18 +144,29 @@ def _surface(width):
     return pixels, surface
 
 
-def _rasterize(canvas, width):
-    pixels, surface = _surface(width)
-    target = surface.getCanvas()
-    scale = width / canvas.size
-    target.translate(0, width)
-    target.scale(scale, -scale)
+def _draw_scope(target, scope):
+    saved = target.save()
+    try:
+        if isinstance(scope, Transform):
+            target.translate(*scope.translate)
+            target.rotate(scope.rotate)
+            target.scale(*scope.scale)
+        elif isinstance(scope, Clip):
+            target.clipPath(_path(scope.commands), doAntiAlias=True)
+        _draw(target, scope.children)
+    finally:
+        target.restoreToCount(saved)
 
-    paths, adjoining = _polygons(canvas.shapes)
-    for i, shape in enumerate(canvas.shapes):
+
+def _draw(target, shapes, *, transparent=False):
+    paths, adjoining = _polygons(shapes)
+    for i, shape in enumerate(shapes):
+        if isinstance(shape, (Transform, Clip)):
+            _draw_scope(target, shape)
+            continue
         fill, stroke = shape.fill, shape.stroke
-        visible_fill = fill and fill[3]
-        visible_stroke = stroke and stroke.color[3]
+        visible_fill = _visible(fill)
+        visible_stroke = stroke and _visible(stroke.color)
         if not visible_fill and not visible_stroke:
             continue
         disc = isinstance(shape, Disc)
@@ -141,7 +177,7 @@ def _rasterize(canvas, width):
             paint = _paint(fill)
             if disc:
                 # The first disc covers transparent black.
-                if i == 0:
+                if transparent and i == 0:
                     paint.setBlendMode(skia.BlendMode.kSrc)
                 target.drawCircle(*shape.center, shape.radius, paint)
             else:
@@ -154,6 +190,15 @@ def _rasterize(canvas, width):
             else:
                 # T-junctions affect fill coverage only. Keep original joins.
                 target.drawPath(_outline(shape) if i in paths else path, paint)
+
+
+def _rasterize(canvas, width):
+    pixels, surface = _surface(width)
+    target = surface.getCanvas()
+    scale = width / canvas.size
+    target.translate(0, width)
+    target.scale(scale, -scale)
+    _draw(target, canvas.shapes, transparent=True)
     return pixels
 
 

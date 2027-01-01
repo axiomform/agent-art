@@ -1,78 +1,21 @@
 """A square design space. Record shapes in paint order without choosing an output size."""
 
+from __future__ import annotations
+
+from contextlib import contextmanager
 from dataclasses import dataclass
-import math
-import re
+
+from ._values import Point, _number, _point, _positive
+from .paints import LinearGradient, Paint, RadialGradient, Stroke, _style
 
 
-Point = tuple[float, float]
-Color = tuple[int, int, int, int]
 Command = tuple[str, tuple[Point, ...]]
-
-
-def _number(value):
-    if isinstance(value, (float, int)) and not isinstance(value, bool):
-        try:
-            if math.isfinite(value):
-                return float(value)
-        except OverflowError:
-            pass
-    raise ValueError(f"Expected a finite number, got {value!r}")
-
-
-def _positive(value):
-    value = _number(value)
-    if value <= 0:
-        raise ValueError(f"Expected a positive length, got {value!r}")
-    return value
-
-
-def _point(point):
-    try:
-        x, y = point
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"Expected a coordinate pair, got {point!r}") from exc
-    return _number(x), _number(y)
-
-
-def _color(fill):
-    if not isinstance(fill, str) or not re.fullmatch(r"#[a-fA-F0-9]{6}([a-fA-F0-9]{2})?", fill):
-        raise ValueError(f"Expected #RRGGBB or #RRGGBBAA, got {fill!r}")
-    return tuple(bytes.fromhex(fill[1:] if len(fill) == 9 else fill[1:] + "ff"))
-
-
-@dataclass(frozen=True)
-class Stroke:
-    """A centered, solid stroke in design units."""
-
-    color: Color
-    width: float
-    cap: str
-    join: str
-
-    def __init__(self, color, width, *, cap="butt", join="miter"):
-        if cap not in ("butt", "round", "square"):
-            raise ValueError(f"Expected a butt, round or square cap, got {cap!r}")
-        if join not in ("miter", "round", "bevel"):
-            raise ValueError(f"Expected a miter, round or bevel join, got {join!r}")
-        object.__setattr__(self, "color", _color(color))
-        object.__setattr__(self, "width", _positive(width))
-        object.__setattr__(self, "cap", cap)
-        object.__setattr__(self, "join", join)
-
-
-def _style(fill, stroke):
-    if fill is None and stroke is None:
-        raise ValueError("A shape needs a fill or stroke")
-    if stroke is not None and not isinstance(stroke, Stroke):
-        raise TypeError("Expected a Stroke")
-    return None if fill is None else _color(fill), stroke
 
 
 @dataclass(frozen=True)
 class Polygon:
     points: tuple[Point, ...]
-    fill: Color | None
+    fill: Paint | None
     stroke: Stroke | None = None
 
 
@@ -80,7 +23,7 @@ class Polygon:
 class Disc:
     center: Point
     radius: float
-    fill: Color | None
+    fill: Paint | None
     stroke: Stroke | None = None
 
 
@@ -90,7 +33,7 @@ class Rectangle:
     width: float
     height: float
     radius: float
-    fill: Color | None
+    fill: Paint | None
     stroke: Stroke | None
 
 
@@ -99,15 +42,37 @@ class Ellipse:
     center: Point
     rx: float
     ry: float
-    fill: Color | None
+    fill: Paint | None
     stroke: Stroke | None
 
 
 @dataclass(frozen=True)
 class PathShape:
     commands: tuple[Command, ...]
-    fill: Color | None
+    fill: Paint | None
     stroke: Stroke | None
+
+
+@dataclass(frozen=True)
+class Transform:
+    translate: Point
+    rotate: float
+    scale: Point
+    children: tuple[Operation, ...]
+
+
+@dataclass(frozen=True)
+class Clip:
+    commands: tuple[Command, ...]
+    children: tuple[Operation, ...]
+
+
+Scope = Transform | Clip
+Operation = Polygon | Disc | Rectangle | Ellipse | PathShape | Scope
+
+
+def _count(operations):
+    return sum(_count(op.children) if isinstance(op, Scope) else 1 for op in operations)
 
 
 class Path:
@@ -159,31 +124,68 @@ class Canvas:
 
     def __init__(self, size=100):
         self.size = _positive(size)
-        self.shapes: list[Polygon | Disc | Rectangle | Ellipse | PathShape] = []
+        self.shapes: list[Operation] = []
+        self._stack: list[list[Operation]] = []
+
+    @property
+    def shape_count(self):
+        """Count submitted shapes, including those inside completed scopes."""
+        return _count(self.shapes)
+
+    @property
+    def _target(self):
+        return self._stack[-1] if self._stack else self.shapes
+
+    @contextmanager
+    def _scope(self, node, *args):
+        children = []
+        self._stack.append(children)
+        try:
+            yield self
+        finally:
+            self._stack.pop()
+        # An exception discards the entire scope, including any nested operations.
+        if children:
+            self._target.append(node(*args, tuple(children)))
+
+    def transform(self, *, translate=(0, 0), rotate=0, scale=1):
+        """Scale locally, rotate counterclockwise in degrees and then translate."""
+        if isinstance(scale, (int, float)):
+            scale = (scale, scale)
+        scale = _point(scale)
+        if 0 in scale:
+            raise ValueError("Both scale factors must be nonzero")
+        return self._scope(Transform, _point(translate), _number(rotate), scale)
+
+    def clip(self, path):
+        """Intersect the current clip with the interior of a closed path."""
+        if not isinstance(path, Path):
+            raise TypeError("Expected a Path")
+        return self._scope(Clip, path._snapshot(filled=True))
 
     def polygon(self, points, *, fill=None, stroke=None):
         vertices = tuple(map(_point, points))
         if len(vertices) < 3:
             raise ValueError("A polygon needs at least three points")
-        self.shapes.append(Polygon(vertices, *_style(fill, stroke)))
+        self._target.append(Polygon(vertices, *_style(fill, stroke)))
 
     def disc(self, center, radius, *, fill=None, stroke=None):
-        self.shapes.append(Disc(_point(center), _positive(radius), *_style(fill, stroke)))
+        self._target.append(Disc(_point(center), _positive(radius), *_style(fill, stroke)))
 
     def rect(self, origin, width, height, *, radius=0, fill=None, stroke=None):
         width, height, radius = _positive(width), _positive(height), _number(radius)
         if not 0 <= radius <= min(width, height) / 2:
             raise ValueError("A corner radius must be between zero and half the shorter side")
-        self.shapes.append(Rectangle(_point(origin), width, height, radius, *_style(fill, stroke)))
+        self._target.append(Rectangle(_point(origin), width, height, radius, *_style(fill, stroke)))
 
     def ellipse(self, center, rx, ry, *, fill=None, stroke=None):
-        self.shapes.append(Ellipse(_point(center), _positive(rx), _positive(ry), *_style(fill, stroke)))
+        self._target.append(Ellipse(_point(center), _positive(rx), _positive(ry), *_style(fill, stroke)))
 
     def path(self, path, *, fill=None, stroke=None):
         if not isinstance(path, Path):
             raise TypeError("Expected a Path")
         commands = path._snapshot(filled=fill is not None)
-        self.shapes.append(PathShape(commands, *_style(fill, stroke)))
+        self._target.append(PathShape(commands, *_style(fill, stroke)))
 
     def line(self, start, end, *, stroke):
         self.path(Path().move_to(start).line_to(end), stroke=stroke)

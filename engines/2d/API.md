@@ -37,10 +37,11 @@ left. X points right and Y points up. Use finite numbers for coordinates
 and lengths. Fractional values are valid.
 
 Pass `fill=`, `stroke=` or both as keyword arguments after the geometry.
-Lines and polylines take only a stroke. Fill and stroke colors are sRGB
-strings in `#RRGGBB` or `#RRGGBBAA` form. Keep full RGB values even for
-translucent colors. Alpha ranges from `00` (transparent) to `FF` (opaque)
-and defaults to `FF`.
+Lines and polylines take only a stroke. A fill or stroke color can be
+a solid sRGB string or a [gradient](#gradients). Use `#RRGGBB` or
+`#RRGGBBAA` for solid colors. Keep full RGB values even for translucent
+colors. Alpha ranges from `00` (transparent) to `FF` (opaque) and defaults
+to `FF`.
 
 | Operation | Inputs and effect |
 | --- | --- |
@@ -52,8 +53,9 @@ and defaults to `FF`.
 | `canvas.polyline(points, stroke=...)` | At least two points forming one continuous open stroke. |
 | `canvas.path(path, ...)` | One or more [contours](#paths-and-holes) made of lines or Bézier curves. |
 
-Later shapes paint over earlier ones. Use polygons with matching endpoints
-for adjacent facets like the [crystal](examples/crystal.py). The renderer
+Later shapes paint over earlier ones. Keep adjacent facets in the same
+block and use polygons with matching endpoints, as in the
+[crystal](examples/crystal.py). The renderer
 [matches shared polygon edges](ARCHITECTURE.md#edge-coverage) and
 antialiases separate paths independently.
 
@@ -95,6 +97,56 @@ square and averages a 4×4 grid of samples for each output pixel. Check
 fine details like the [feather](examples/feather.py) at the intended
 size. A fully transparent result fails the build.
 
+## Gradients
+
+Import either gradient from `agentart.drawing`. Use it directly as a
+fill or as the color in `Stroke`.
+
+- `LinearGradient(start, end, stops)` runs between two distinct points.
+- `RadialGradient(center, radius, stops)` runs from the center to a
+  positive radius, as in the [flame](examples/flame.py).
+
+Supply at least two `(offset, color)` pairs. Offsets must start at 0,
+increase strictly and end at 1. Use solid colors at the stops. The
+renderer interpolates premultiplied sRGB colors and extends the endpoint
+colors beyond the gradient. Positions are in local design units.
+
+## Transform and clip
+
+Use a `with` block to change coordinates or restrict paint to a path.
+These blocks can nest. Leaving a block restores the enclosing settings.
+If an exception escapes a block, the canvas discards that block's
+drawing operations.
+
+- `canvas.transform(translate=(0, 0), rotate=0, scale=1)` scales, rotates
+  counterclockwise in degrees about the local origin, then translates.
+  Use one nonzero factor or a pair `(sx, sy)` of nonzero factors.
+  For example, `scale=(-1, 1)` mirrors left and right. The
+  [magic circle](examples/magic_circle.py) rotates a mirrored petal
+  around the center.
+- `canvas.clip(path)` keeps paint inside a closed path using even-odd
+  fill. Nested clips intersect. The [potion](examples/potion.py) uses
+  an outer clip for the glass and an inner transform for the liquid.
+
+This recipe places a striped gem at the center. Both its gradient and
+its highlight turn with the shape.
+
+```python
+from agentart.drawing import Canvas, LinearGradient, Path
+
+
+def build():
+    canvas = Canvas()
+    diamond = (Path().move_to((0, 40)).line_to((30, 0))
+               .line_to((0, -40)).line_to((-30, 0)).close())
+    color = LinearGradient((0, -40), (0, 40), [(0, "#21358F"), (1, "#57F3DE")])
+    with canvas.transform(translate=(50, 50), rotate=20):
+        canvas.path(diamond, fill=color)
+        with canvas.clip(diamond):
+            canvas.rect((-30, 8), 60, 10, fill="#FFFFFF80")
+    return canvas
+```
+
 ## Preview and export
 
 After [setup](DEVELOPMENT.md), run the [crystal example](examples/crystal.py)
@@ -120,6 +172,7 @@ The version 1 report identifies the engine, name, entry, canvas size
 in design units, pixel size, shape count and relative paths
 for the current images. Each canvas drawing call adds one to `shape_count`,
 even for a path with multiple contours and both a fill and a stroke.
+Transforms and clips add no shapes of their own.
 
 Files from earlier runs can remain in a reused directory. Check the exit
 status and the current result before reading outputs. With `-Json`,

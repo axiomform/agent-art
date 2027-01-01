@@ -15,11 +15,12 @@ starts a fresh interpreter in isolated mode with bytecode writes disabled.
    sRGB colors in paint order. It owns the square design space and stays
    independent of the rendering libraries, output size and file paths.
    A mutable path builder records contours in design units. Each drawing
-   call snapshots its points, commands and styles. The renderer constructs
+   call snapshots its points, commands and [styles](src/agentart/paints.py).
+   The renderer constructs
    an even-odd Skia path from these commands at render time.
 3. The [renderer](src/agentart/rendering.py) maps the upward Y axis to
    image rows once, preserving fractional coordinates. Skia clips and
-   paints the shapes in order on one transparent CPU surface using
+   paints the shapes in order on a transparent CPU surface using
    source-over compositing. When the first shape is a disc, Skia can
    write its antialiased coverage directly because the destination is
    still transparent black. The surface stores premultiplied sRGB colors
@@ -33,6 +34,21 @@ starts a fresh interpreter in isolated mode with bytecode writes disabled.
    across a whole strip. Pixels whose alpha rounds to zero have zero RGB.
    Pillow receives an independent image that remains valid after the
    Skia surface and its buffer are released.
+
+## Coordinates and paints
+
+Transforms and clips record ordered children. A successful block appends
+one immutable scope to its parent. An exception escaping a block discards
+its pending children. The report counts individual drawing operations
+inside the scopes. The renderer saves and restores the Skia canvas at
+each boundary, including the local transform and intersected clip. Only
+the first disc at the root can assume a transparent destination.
+
+Paths, stroke widths and gradient coordinates share the local design
+space. Scaling precedes counterclockwise rotation and translation. The
+renderer maps [gradient stops](API.md#gradients) to clamped Skia shaders
+and interpolates premultiplied sRGB values. RGB at a fully transparent
+stop therefore contributes no tint to the fade.
 
 ## Edge coverage
 
@@ -52,7 +68,8 @@ endpoints in coordinate order. Only collinear candidates become joints,
 in the direction of the edge. The recipe's geometry and paint order stay
 intact.
 
-Only visible polygon fills participate in edge matching. Separate Bézier
+Only visible polygon fills within the same scope participate in edge
+matching. Separate Bézier
 paths receive independent antialiasing. A stroke uses the original outline
 and a single centered stroke pass, including joins and caps. It paints over
 the fill using source-over even on a first disc. The two passes count as

@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(FilePath(__file__).resolve().parents[1] / "src"))
 
-from agentart.drawing import Canvas, Path, Stroke
+from agentart.drawing import Canvas, LinearGradient, Path, RadialGradient, Stroke
 
 
 INK = Stroke("#Ab34EC80", width=2.5)
@@ -97,6 +97,81 @@ class GeometryTest(unittest.TestCase):
             canvas.ellipse((1, 2), 3, 0, stroke=INK)
         self.assertFalse(canvas.shapes)
         canvas.rect((0, 0), 2, 3, radius=1, stroke=INK)
+
+
+class PaintAndScopeTest(unittest.TestCase):
+    def test_freeze_stops_for_strokes_and_fills(self):
+        start = [1, 2]
+        stops = [[0, "#12345678"], [.75, "#ABCDEF"], [1, "#55443300"]]
+        linear = LinearGradient(start, (3, 4), iter(stops))
+        radial = RadialGradient(start, 5, stops)
+        canvas = Canvas()
+        canvas.disc((0, 0), 10, fill=linear, stroke=Stroke(radial, 1))
+        start[0] = 0
+        stops[0][1] = "#FFFFFF"
+        shape, = canvas.shapes
+        self.assertEqual(shape.fill.start, (1, 2))
+        self.assertEqual(shape.stroke.color.center, (1, 2))
+        self.assertEqual(shape.fill.stops, shape.stroke.color.stops)
+        self.assertEqual(linear.stops[0], (0, (18, 52, 86, 120)))
+        with self.assertRaises(AttributeError):
+            radial.radius = 3
+
+    def test_invalid_gradients(self):
+        valid = [(0, "#000000"), (1, "#FFFFFF")]
+        for offsets in ([], [0], [0, .5], [.1, 1], [0, 1.1], [0, 0, 1], [0, .7, .6, 1],
+                        [0, float("nan"), 1], [False, 1]):
+            with self.subTest(offsets=offsets), self.assertRaises(ValueError):
+                LinearGradient((0, 0), (1, 1), [(x, "#FFFFFF") for x in offsets])
+        for stops in (None, ["bad"], [(0, "bad"), valid[1]]):
+            with self.subTest(stops=stops), self.assertRaises(ValueError):
+                RadialGradient((0, 0), 1, stops)
+        with self.assertRaises(ValueError):
+            RadialGradient((1, 2), 0, valid)
+        with self.assertRaises(ValueError):
+            LinearGradient((0, 1), (0, 1), valid)
+
+    def test_nested_scopes(self):
+        canvas = Canvas()
+        edge = Path().move_to((0, 0)).line_to((1, 1)).line_to((0, 1)).close()
+        with canvas.transform(translate=(5, 6), rotate=30, scale=(1, -1)) as local:
+            self.assertIs(local, canvas)
+            with local.clip(edge):
+                edge.move_to((2, 2))
+                local.disc((1, 1), 2, stroke=INK)
+            local.line((0, 0), (1, 1), stroke=INK)
+        canvas.rect((0, 0), 1, 1, fill="#000000")
+        self.assertEqual(canvas.shape_count, 3)
+        transform, rect = canvas.shapes
+        self.assertEqual((transform.translate, transform.rotate, transform.scale), ((5, 6), 30, (1, -1)))
+        self.assertIsInstance(transform.children, tuple)
+        clip, line = transform.children
+        self.assertEqual(len(clip.commands), 4)
+        self.assertEqual(clip.children[0].center, (1, 1))
+        self.assertEqual(line.stroke, INK)
+        self.assertEqual(rect.width, 1)
+
+    def test_invalid_or_failed_scopes_keep_paint_order(self):
+        canvas = Canvas()
+        for options in (dict(scale=0), dict(scale=(1, 0)), dict(translate=(1,)),
+                        dict(scale=True), dict(rotate=float("inf"))):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                canvas.transform(**options)
+        with self.assertRaises(ValueError):
+            canvas.clip(Path().move_to((0, 0)).line_to((1, 1)))
+        with self.assertRaises(TypeError):
+            canvas.clip(False)
+        with canvas.transform(scale=-2):
+            with self.assertRaisesRegex(ValueError, "radius"):
+                with canvas.transform(scale=1):
+                    canvas.disc((0, 0), 1, stroke=INK)
+                    canvas.rect((0, 0), 2, 2, radius=3, stroke=INK)
+            canvas.disc((2, 2), 2, stroke=INK)
+        transform, = canvas.shapes
+        self.assertEqual(transform.scale, (-2, -2))
+        disc, = transform.children
+        self.assertEqual(disc.radius, 2)
+        self.assertEqual(canvas.shape_count, 1)
 
 
 if __name__ == "__main__":
