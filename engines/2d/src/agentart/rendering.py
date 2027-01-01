@@ -1,15 +1,14 @@
 """Rasterize ordered drawing operations on a transparent Skia CPU surface."""
 
-from bisect import bisect_left, bisect_right
-from itertools import pairwise
-from math import isclose
-
 import numpy as np
 from PIL import Image
 import skia
 
-from .drawing import Canvas, Clip, Disc, Ellipse, PathShape, Polygon, Rectangle, Transform
-from .paints import LinearGradient, RadialGradient
+from .drawing import (Canvas, Clip, Disc, Ellipse, Group, Mask, PathShape,
+                      Polygon, Rectangle, Scope, Transform)
+from .paints import LinearGradient, RadialGradient, _visible
+from .paths import BooleanPath
+from ._edges import _polygons
 from ._pixels import to_image
 
 
@@ -20,9 +19,22 @@ _CAPS = {"butt": skia.Paint.kButt_Cap, "round": skia.Paint.kRound_Cap,
          "square": skia.Paint.kSquare_Cap}
 _JOINS = {"miter": skia.Paint.kMiter_Join, "round": skia.Paint.kRound_Join,
           "bevel": skia.Paint.kBevel_Join}
+_OPS = {"union": skia.kUnion_PathOp, "intersection": skia.kIntersect_PathOp,
+        "difference": skia.kDifference_PathOp, "xor": skia.kXOR_PathOp}
+_BLENDS = {
+    "normal": skia.BlendMode.kSrcOver,
+    "multiply": skia.BlendMode.kMultiply,
+    "screen": skia.BlendMode.kScreen,
+    "overlay": skia.BlendMode.kOverlay,
+    "darken": skia.BlendMode.kDarken,
+    "lighten": skia.BlendMode.kLighten,
+    "plus": skia.BlendMode.kPlus,
+}
 
 
 def _path(commands):
+    if isinstance(commands, BooleanPath):
+        return skia.Op(_path(commands.left), _path(commands.right), _OPS[commands.op])
     path = skia.Path()
     path.setFillType(skia.PathFillType.kEvenOdd)
     verbs = {"M": path.moveTo, "L": path.lineTo, "Q": path.quadTo,
@@ -44,12 +56,6 @@ def _outline(shape):
     if isinstance(shape, Polygon):
         return skia.Path.Polygon(shape.points, True, skia.PathFillType.kEvenOdd)
     raise TypeError(f"Unknown drawing operation {type(shape).__name__}")
-
-
-def _visible(color):
-    if isinstance(color, (LinearGradient, RadialGradient)):
-        return any(rgba[3] for _, rgba in color.stops)
-    return color is not None and color[3] != 0
 
 
 def _argb(rgba):
@@ -82,58 +88,6 @@ def _paint(color, stroke=None):
     return paint
 
 
-def _split_edges(points, vertices):
-    # Skia rounds edge slopes during scan conversion. At a T-junction both
-    # sides must use the same segments, even when the joint is fractional.
-    vertices = sorted(vertices)
-    result = []
-    for start, end in pairwise((*points, points[0])):
-        result.append(start)
-        x, y = start
-        dx, dy = end[0] - x, end[1] - y
-        low, high = sorted((start, end))
-        # Tuple order gives an open interval even on a vertical edge.
-        first = bisect_right(vertices, low)
-        last = bisect_left(vertices, high, first)
-        candidates = vertices[first:last]
-        if start > end:
-            candidates.reverse()
-        for u, v in candidates:
-            if isclose((u - x) * dy, (v - y) * dx, rel_tol=1e-12):
-                result.append((u, v))
-    return result
-
-
-def _polygons(shapes):
-    bounds = {}
-    for i, shape in enumerate(shapes):
-        if isinstance(shape, Polygon) and _visible(shape.fill):
-            xs, ys = zip(*shape.points)
-            bounds[i] = min(xs), min(ys), max(xs), max(ys)
-
-    # Bounds narrow the search for joints. An overlapping background alone
-    # must not turn off antialiasing on an unrelated thin foreground shape.
-    paths = {}
-    owner = {}
-    adjoining = set()
-    for i, (left, bottom, right, top) in bounds.items():
-        vertices = {point for j, (x0, y0, x1, y1) in bounds.items()
-                    if j != i and x0 <= right and x1 >= left and y0 <= top and y1 >= bottom
-                    for point in shapes[j].points}
-        points = shapes[i].points
-        if vertices:
-            points = _split_edges(points, vertices)
-            for a, b in pairwise((*points, points[0])):
-                if a == b:
-                    continue
-                edge = (a, b) if a < b else (b, a)
-                other = owner.setdefault(edge, i)
-                if other != i:
-                    adjoining.update((i, other))
-        paths[i] = skia.Path.Polygon(points, True, skia.PathFillType.kEvenOdd)
-    return paths, adjoining
-
-
 def _surface(width):
     pixels = np.zeros((width, width, 4), dtype=np.float16)
     info = skia.ImageInfo.Make(width, width, skia.kRGBA_F16_ColorType,
@@ -142,6 +96,47 @@ def _surface(width):
     if surface is None:
         raise RuntimeError("Cannot create the 2D CPU surface")
     return pixels, surface
+
+
+def _group_paint(group):
+    paint = skia.Paint(BlendMode=_BLENDS[group.blend])
+    paint.setAlphaf(group.opacity)
+    effect = None
+    if group.blur:
+        effect = skia.ImageFilters.Blur(group.blur, group.blur)
+    shadow = group.shadow
+    if shadow and shadow.color[3]:
+        effect = skia.ImageFilters.DropShadow(*shadow.offset, shadow.blur, shadow.blur,
+                                              _argb(shadow.color), input=effect)
+    if effect is not None:
+        paint.setImageFilter(effect)
+    return paint
+
+
+def _layer_bounds(target, children):
+    # Skia can restrict the offscreen layer and filter work to source bounds.
+    # Nested transforms or effects require a different bounding calculation.
+    scale = target.getTotalMatrix().getMinScale()
+    if scale <= 0:
+        return None
+    bounds = skia.Rect.MakeEmpty()
+    for shape in children:
+        if isinstance(shape, Scope):
+            return None
+        if isinstance(shape, Disc):
+            x, y = shape.center
+            radius = shape.radius
+            rect = skia.Rect.MakeLTRB(x - radius, y - radius, x + radius, y + radius)
+        else:
+            rect = _outline(shape).getBounds()
+        if shape.stroke:
+            stroke = _paint(shape.stroke.color, shape.stroke)
+            if not stroke.canComputeFastBounds():
+                return None
+            rect = stroke.computeFastBounds(rect)
+        bounds.join(rect)
+    # Include one device sample for antialiasing and very thin strokes.
+    return bounds.makeOutset(1 / scale, 1 / scale)
 
 
 def _draw_scope(target, scope):
@@ -153,7 +148,18 @@ def _draw_scope(target, scope):
             target.scale(*scope.scale)
         elif isinstance(scope, Clip):
             target.clipPath(_path(scope.commands), doAntiAlias=True)
+        elif isinstance(scope, Group):
+            if not scope.opacity:
+                return
+            target.saveLayer(_layer_bounds(target, scope.children), _group_paint(scope))
+        elif isinstance(scope, Mask):
+            target.saveLayer(_layer_bounds(target, scope.children), None)
         _draw(target, scope.children)
+        if isinstance(scope, Mask):
+            # Apply the entire mask once, including transparent pixels outside
+            # its shapes. Only the isolated content can be erased by DstIn.
+            target.saveLayer(None, skia.Paint(BlendMode=skia.BlendMode.kDstIn))
+            _draw(target, scope.source)
     finally:
         target.restoreToCount(saved)
 
@@ -161,7 +167,7 @@ def _draw_scope(target, scope):
 def _draw(target, shapes, *, transparent=False):
     paths, adjoining = _polygons(shapes)
     for i, shape in enumerate(shapes):
-        if isinstance(shape, (Transform, Clip)):
+        if isinstance(shape, Scope):
             _draw_scope(target, shape)
             continue
         fill, stroke = shape.fill, shape.stroke

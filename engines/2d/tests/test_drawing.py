@@ -3,6 +3,7 @@
 import json
 import math
 from pathlib import Path
+import runpy
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -106,6 +107,17 @@ class DrawingTest(unittest.TestCase):
             with Image.open(exported["drawing"]) as image:
                 self.assertEqual(image.getpixel((30, 12)), (0, 0, 0, 0))
                 self.assertEqual(image.getpixel((30, 5))[3], 255)
+
+    def test_example_silhouettes(self):
+        for name in ("feather", "magic_circle", "flame", "potion", "shield"):
+            with self.subTest(recipe=name):
+                canvas = runpy.run_path(str(ENGINE / f"examples/{name}.py"))["build"]()
+                image = render(canvas, 43)
+                left, top, right, bottom = image.getbbox()
+                self.assertGreater(min(left, top, 43 - right, 43 - bottom), 0)
+                self.assertEqual(image.getchannel("A").getextrema(), (0, 255))
+                if name == "potion":
+                    self.assertEqual(image.getpixel((36, 19))[3], 0)
 
     def test_recipe_entry_and_diagnostics(self):
         with TemporaryDirectory() as temp:

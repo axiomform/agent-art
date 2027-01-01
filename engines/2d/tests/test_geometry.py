@@ -6,7 +6,7 @@ import unittest
 
 sys.path.insert(0, str(FilePath(__file__).resolve().parents[1] / "src"))
 
-from agentart.drawing import Canvas, LinearGradient, Path, RadialGradient, Stroke
+from agentart.drawing import Canvas, LinearGradient, Path, RadialGradient, Shadow, Stroke
 
 
 INK = Stroke("#Ab34EC80", width=2.5)
@@ -172,6 +172,97 @@ class PaintAndScopeTest(unittest.TestCase):
         disc, = transform.children
         self.assertEqual(disc.radius, 2)
         self.assertEqual(canvas.shape_count, 1)
+
+
+class CompositionTest(unittest.TestCase):
+    def test_draw_and_mask_take_independent_snapshots(self):
+        stamp = Canvas(size=20)
+        with stamp.group(opacity=.75):
+            stamp.disc((2, 3), 4, stroke=INK)
+            stamp.disc((5, 6), 7, stroke=INK)
+        canvas = Canvas(size=100)
+        with canvas.transform(translate=(10, 10)):
+            canvas.draw(stamp)
+        stamp.line((0, 0), (1, 1), stroke=INK)
+        with canvas.mask(stamp):
+            stamp.shapes.clear()
+            canvas.rect((0, 0), 20, 20, fill="#123456")
+        placement, mask = canvas.shapes
+        group, = placement.children
+        self.assertEqual(group.opacity, .75)
+        self.assertEqual(group.children[0].radius, 4)
+        self.assertEqual(len(mask.source), 2)
+        self.assertEqual(canvas.shape_count, 3)
+
+    def test_invalid_sources(self):
+        source = Canvas()
+        canvas = Canvas()
+        for operation in (canvas.draw, canvas.mask):
+            with self.assertRaises(TypeError):
+                operation(False)
+            with self.assertRaises(ValueError):
+                operation(canvas)
+            with source.group():
+                with self.assertRaises(ValueError):
+                    operation(source)
+        self.assertFalse(canvas.shapes)
+
+    def test_group_rollback_and_shadow_snapshot(self):
+        offset = [2, -3]
+        shadow = Shadow(offset, 1, "#22222280")
+        offset[0] = 5
+        canvas = Canvas()
+        with self.assertRaises(RuntimeError):
+            with canvas.group():
+                with canvas.group(opacity=.3):
+                    canvas.disc((0, 0), 1, stroke=INK)
+                raise RuntimeError("discard")
+        with canvas.group(blend="overlay", blur=.5, shadow=shadow):
+            canvas.disc((0, 0), 2, stroke=INK)
+        group, = canvas.shapes
+        self.assertEqual((group.blend, group.blur), ("overlay", .5))
+        self.assertEqual(group.shadow.offset, (2, -3))
+        self.assertEqual(group.shadow.color, (34, 34, 34, 128))
+        self.assertEqual(group.children[0].radius, 2)
+
+    def test_invalid_layers(self):
+        canvas = Canvas()
+        for options in (dict(opacity=1.1), dict(opacity=-.5), dict(opacity=True),
+                        dict(blur=float("inf")), dict(blur=-1), dict(blend="unknown")):
+            with self.subTest(options=options), self.assertRaises(ValueError):
+                canvas.group(**options)
+        with self.assertRaises(TypeError):
+            canvas.group(shadow=True)
+        with self.assertRaises(ValueError):
+            Shadow((1, 2), -1, "#123456")
+        with self.assertRaises(ValueError):
+            Shadow((1, 2), 1, INK)
+        with self.assertRaises(ValueError):
+            Shadow((float("nan"), 2), 0, "#123456")
+
+    def test_combined_paths_snapshot_both_operands(self):
+        first = Path().move_to((0, 0)).line_to((3, 0)).line_to((0, 3)).close()
+        second = Path().move_to((1, 1)).line_to((4, 1)).line_to((1, 4))
+        with self.assertRaises(ValueError):
+            first.union(second)
+        with self.assertRaises(TypeError):
+            first.xor(None)
+        second.close()
+        combined = first.difference(second)
+        border = first.union(second).xor(combined).intersection(first)
+        first.move_to((0, 0))
+        second.move_to((1, 1))
+        canvas = Canvas()
+        with canvas.clip(border):
+            canvas.path(combined, stroke=INK)
+        clip, = canvas.shapes
+        self.assertEqual(clip.commands.op, "intersection")
+        self.assertEqual(clip.commands.left.op, "xor")
+        self.assertEqual(clip.commands.left.left.op, "union")
+        self.assertEqual(clip.children[0].commands.op, "difference")
+        self.assertEqual((len(combined.left), len(combined.right)), (4, 4))
+        with self.assertRaises(AttributeError):
+            combined.left = ()
 
 
 if __name__ == "__main__":

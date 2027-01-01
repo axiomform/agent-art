@@ -64,7 +64,7 @@ def build():
     cord = Path().move_to((37, 71)).quad_to((50, 68), (62, 71)).quad_to((75, 70), (84, 60))
     for color, width in [(ink, 5), ("#FFBD40", 2.5)]:
         canvas.path(cord, stroke=Stroke(color, width, cap="round"))
-        canvas.disc((86, 55), 4.5, stroke=Stroke(color, width))
+        canvas.disc((85, 55), 4.5, stroke=Stroke(color, width))
     canvas.disc((60, 70.5), 3, fill="#FFCC61", stroke=Stroke(ink, 1.5))
     canvas.disc((59.5, 71), 1, fill="#FFFBBD")
     return canvas

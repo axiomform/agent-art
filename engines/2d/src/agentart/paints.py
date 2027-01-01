@@ -66,6 +66,12 @@ class RadialGradient:
 Paint = Color | LinearGradient | RadialGradient
 
 
+def _visible(color):
+    if isinstance(color, (LinearGradient, RadialGradient)):
+        return any(rgba[3] for _, rgba in color.stops)
+    return color is not None and color[3] != 0
+
+
 def _paint(value):
     if isinstance(value, (LinearGradient, RadialGradient)):
         return value
@@ -90,6 +96,27 @@ class Stroke:
         object.__setattr__(self, "width", _positive(width))
         object.__setattr__(self, "cap", cap)
         object.__setattr__(self, "join", join)
+
+
+def _blur(value):
+    sigma = _number(value)
+    if sigma < 0:
+        raise ValueError("Blur must be nonnegative")
+    return sigma
+
+
+@dataclass(frozen=True)
+class Shadow:
+    """A solid color cast from group alpha at a local offset and blur sigma."""
+
+    offset: Point
+    blur: float
+    color: Color
+
+    def __init__(self, offset, blur, color):
+        object.__setattr__(self, "offset", _point(offset))
+        object.__setattr__(self, "blur", _blur(blur))
+        object.__setattr__(self, "color", _color(color))
 
 
 def _style(fill, stroke):

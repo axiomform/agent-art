@@ -76,8 +76,8 @@ Separate lines can increase opacity where their caps overlap.
 
 ## Paths and holes
 
-Start with `Path()`. Each method adds to the same path and returns it.
-Pass each point as an `(x, y)` pair.
+Start with `Path()`. The contour methods below add to the same path and
+return it. Pass each point as an `(x, y)` pair.
 
 1. Start each contour with `move_to(point)`.
 2. Add at least one segment with `line_to(point)`, `quad_to(control, end)`
@@ -91,6 +91,12 @@ For a hole, put the inner and outer contours in the same path as in the
 areas each time a boundary is crossed, regardless of contour direction.
 Earlier shapes show through the unpainted areas. `canvas.path` takes a
 snapshot, so adding more segments later leaves earlier drawings intact.
+
+To combine closed paths `a` and `b`, use `a.union(b)` for their combined
+area, `a.intersection(b)` for their overlap, `a.difference(b)` for the
+part of `a` outside `b` or `a.xor(b)` for the regions in exactly one path.
+Each operation returns an immutable result and preserves both inputs.
+Chain operations or pass the result to `canvas.path` or `canvas.clip`.
 
 The [renderer](ARCHITECTURE.md#from-a-recipe-to-pixels) clips to the
 square and averages a 4×4 grid of samples for each output pixel. Check
@@ -147,6 +153,35 @@ def build():
     return canvas
 ```
 
+## Reuse artwork and composite layers
+
+The [shield](examples/shield.py) uses a separate `Canvas` for a rivet
+and another for a fading reflection.
+
+- `canvas.draw(source)` paints a copy in the current coordinates.
+  Translate the same rivet to several positions around the rim.
+- `with canvas.mask(source):` uses the source's alpha to control how much
+  of the artwork inside the block shows through. A gradient mask fades
+  the reflection across the enamel. The mask's RGB values have no effect.
+
+Both operations take a snapshot. Close all blocks in the source first.
+Each source unit maps to one local unit, even for canvases of different
+sizes. Use a transform to scale or move a copy.
+
+Use `with canvas.group(opacity=1, blend="normal", blur=0, shadow=None):`
+to paint into a transparent layer. The renderer blurs the layer, casts
+its shadow, then applies opacity and blend mode to the combined result.
+Two opaque shapes in a group with `opacity=0.5` contribute half opacity
+even where they overlap.
+
+- `opacity` ranges from 0 to 1.
+- `blend` accepts `"normal"`, `"multiply"`, `"screen"`, `"overlay"`,
+  `"darken"`, `"lighten"` or `"plus"`.
+- `blur` is the nonnegative Gaussian standard deviation in local units.
+- For a shadow, import `Shadow` from `agentart.drawing` and pass
+  `Shadow((dx, dy), blur, color)`. Use a local offset, the same blur
+  units and a solid color. A negative Y offset moves the shadow down.
+
 ## Preview and export
 
 After [setup](DEVELOPMENT.md), run the [crystal example](examples/crystal.py)
@@ -169,10 +204,12 @@ write identical **Drawing.png** bytes. Preview adds **Preview.png**, a
 same-size RGB image over dark blue (`#10223C`).
 
 The version 1 report identifies the engine, name, entry, canvas size
-in design units, pixel size, shape count and relative paths
-for the current images. Each canvas drawing call adds one to `shape_count`,
-even for a path with multiple contours and both a fill and a stroke.
-Transforms and clips add no shapes of their own.
+in design units, pixel size, shape count and relative paths for the
+current images. The report's `shape_count` matches `canvas.shape_count`
+after all blocks close. A path with multiple contours, fill and stroke
+counts once. Each `canvas.draw` counts the shapes in that copy.
+Transforms, clips, groups, masks and shapes used only to define a mask
+add no shapes of their own.
 
 Files from earlier runs can remain in a reused directory. Check the exit
 status and the current result before reading outputs. With `-Json`,

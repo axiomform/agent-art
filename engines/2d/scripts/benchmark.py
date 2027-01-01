@@ -11,7 +11,7 @@ from time import perf_counter_ns
 
 
 ENGINE = Path(__file__).resolve().parents[1]
-EXAMPLES = ("crystal", "feather", "key", "magic_circle", "potion", "flame")
+EXAMPLES = ("crystal", "feather", "key", "magic_circle", "potion", "flame", "shield")
 CASES = (*EXAMPLES, "solid", "linear", "radial", "isolated-discs", "overlapping-discs",
          "isolated-polygons", "overlapping-polygons")
 SIZES = (43, 256, 1024)

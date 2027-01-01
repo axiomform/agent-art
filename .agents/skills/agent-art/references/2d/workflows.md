@@ -17,6 +17,9 @@ For an existing drawing, locate that file and review the last image first.
      `potion.py` for clipping to a silhouette and `flame.py` for fading
      gradients. Keep gradient positions in the same local units as the
      shapes they shade.
+   - Use `shield.py` for combining paths, reusing a motif and controlling
+     several parts together. Clip for a hard boundary, mask for varying
+     opacity and group for one shadow or fade across overlapping parts.
 3. Render the trusted recipe with the intended output size, for example
    `& $aa 2d preview ./crystal.py -Size 128 -OutputDirectory ./Build/CrystalA -Json`.
    Check the exit code and `ok` before using files.

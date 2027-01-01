@@ -14,14 +14,16 @@ starts a fresh interpreter in isolated mode with bytecode writes disabled.
 2. A [Canvas](src/agentart/drawing.py) records geometry and straight-alpha
    sRGB colors in paint order. It owns the square design space and stays
    independent of the rendering libraries, output size and file paths.
-   A mutable path builder records contours in design units. Each drawing
-   call snapshots its points, commands and [styles](src/agentart/paints.py).
-   The renderer constructs
-   an even-odd Skia path from these commands at render time.
+   A [path builder](src/agentart/paths.py) records contours in design
+   units. Each drawing call snapshots its points, commands and
+   [styles](src/agentart/paints.py).
+   The renderer constructs an even-odd Skia path from these commands.
+   Boolean combinations capture both operands and resolve in local
+   coordinates before clipping, filling or stroking the result.
 3. The [renderer](src/agentart/rendering.py) maps the upward Y axis to
    image rows once, preserving fractional coordinates. Skia clips and
    paints the shapes in order on a transparent CPU surface using
-   source-over compositing. When the first shape is a disc, Skia can
+   source-over compositing by default. When the first shape is a disc, Skia can
    write its antialiased coverage directly because the destination is
    still transparent black. The surface stores premultiplied sRGB colors
    in RGBA F16 to preserve color precision at low alpha.
@@ -37,9 +39,9 @@ starts a fresh interpreter in isolated mode with bytecode writes disabled.
 
 ## Coordinates and paints
 
-Transforms and clips record ordered children. A successful block appends
-one immutable scope to its parent. An exception escaping a block discards
-its pending children. The report counts individual drawing operations
+Transforms, clips, groups and masks record ordered children. A successful
+block appends one immutable scope to its parent. An exception escaping a
+block discards its pending children. The report counts drawing operations
 inside the scopes. The renderer saves and restores the Skia canvas at
 each boundary, including the local transform and intersected clip. Only
 the first disc at the root can assume a transparent destination.
@@ -49,6 +51,26 @@ space. Scaling precedes counterclockwise rotation and translation. The
 renderer maps [gradient stops](API.md#gradients) to clamped Skia shaders
 and interpolates premultiplied sRGB values. RGB at a fully transparent
 stop therefore contributes no tint to the fade.
+
+## Reuse and isolation
+
+`draw` copies the source's completed operations into the current scope.
+The destination supplies the transform and clipping. A motif can extend
+beyond its own canvas and still be visible when placed in a drawing.
+
+A [group](API.md#reuse-artwork-and-composite-layers) isolates its children
+on a transparent Skia layer. On restore, the layer paint applies blur,
+then a drop shadow from the filtered alpha, then opacity and blending.
+For a mask, the renderer isolates the content and paints a second
+layer from the mask source. Destination-in multiplies the content by
+the completed mask's alpha before the content reaches its parent. The
+report excludes all mask-source operations.
+
+For flat lists of shapes, the renderer passes Skia conservative bounds
+for the layer input, including stroke extents and a sample of padding.
+Skia accounts for the filter footprint. For nested scopes, the renderer
+leaves the layer bounds to Skia. An offscreen origin change can affect
+edge rounding. See [filter checks](TESTING.md#measure-rendering-performance).
 
 ## Edge coverage
 
@@ -60,8 +82,9 @@ both polygons and lets the 4×4 average smooth their edges. Overlapping
 bounding boxes alone do not establish a shared edge.
 
 At a T-junction, a long edge on one side meets shorter segments on the
-other. Skia can round their slopes differently. The renderer splits the
-long edge at the adjoining vertices in the temporary path so both sides
+other. Skia can round their slopes differently. The renderer
+[splits the long edge](src/agentart/_edges.py) at the adjoining
+vertices in the temporary path so both sides
 use the same segments. It sorts the neighboring vertices once per polygon
 and uses binary search to find those strictly between each pair of
 endpoints in coordinate order. Only collinear candidates become joints,
@@ -69,11 +92,10 @@ in the direction of the edge. The recipe's geometry and paint order stay
 intact.
 
 Only visible polygon fills within the same scope participate in edge
-matching. Separate Bézier
-paths receive independent antialiasing. A stroke uses the original outline
-and a single centered stroke pass, including joins and caps. It paints over
-the fill using source-over even on a first disc. The two passes count as
-one shape in the report.
+matching. Separate Bézier paths receive independent antialiasing.
+A centered stroke follows the original outline in one pass, including
+joins and caps. It paints over the fill using source-over even on a
+first disc. The two passes count as one shape in the report.
 
 ## Publication
 

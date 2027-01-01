@@ -6,10 +6,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from ._values import Point, _number, _point, _positive
-from .paints import LinearGradient, Paint, RadialGradient, Stroke, _style
-
-
-Command = tuple[str, tuple[Point, ...]]
+from .paints import LinearGradient, Paint, RadialGradient, Shadow, Stroke, _blur, _style
+from .paths import BooleanPath, Commands, Path, _commands
 
 
 @dataclass(frozen=True)
@@ -48,7 +46,7 @@ class Ellipse:
 
 @dataclass(frozen=True)
 class PathShape:
-    commands: tuple[Command, ...]
+    commands: Commands
     fill: Paint | None
     stroke: Stroke | None
 
@@ -63,60 +61,31 @@ class Transform:
 
 @dataclass(frozen=True)
 class Clip:
-    commands: tuple[Command, ...]
+    commands: Commands
     children: tuple[Operation, ...]
 
 
-Scope = Transform | Clip
+@dataclass(frozen=True)
+class Group:
+    opacity: float
+    blend: str
+    blur: float
+    shadow: Shadow | None
+    children: tuple[Operation, ...]
+
+
+@dataclass(frozen=True)
+class Mask:
+    source: tuple[Operation, ...]
+    children: tuple[Operation, ...]
+
+
+Scope = Transform | Clip | Group | Mask
 Operation = Polygon | Disc | Rectangle | Ellipse | PathShape | Scope
 
 
 def _count(operations):
     return sum(_count(op.children) if isinstance(op, Scope) else 1 for op in operations)
-
-
-class Path:
-    """Build one or more contours. A canvas snapshots the path when it is drawn."""
-
-    def __init__(self):
-        self._commands: list[Command] = []
-        self._open_contours = 0
-
-    def move_to(self, point):
-        if self._commands and self._commands[-1][0] == "M":
-            raise ValueError("A contour needs at least one segment before move_to")
-        self._commands.append(("M", (_point(point),)))
-        self._open_contours += 1
-        return self
-
-    def _segment(self, verb, *points):
-        if not self._commands or self._commands[-1][0] == "Z":
-            raise ValueError("Start a contour with move_to before adding a segment")
-        self._commands.append((verb, tuple(map(_point, points))))
-        return self
-
-    def line_to(self, point):
-        return self._segment("L", point)
-
-    def quad_to(self, control, end):
-        return self._segment("Q", control, end)
-
-    def cubic_to(self, control1, control2, end):
-        return self._segment("C", control1, control2, end)
-
-    def close(self):
-        if not self._commands or self._commands[-1][0] in ("M", "Z"):
-            raise ValueError("A contour needs at least one segment before close")
-        self._commands.append(("Z", ()))
-        self._open_contours -= 1
-        return self
-
-    def _snapshot(self, *, filled):
-        if not self._commands or self._commands[-1][0] == "M":
-            raise ValueError("A path needs at least one segment per contour")
-        if filled and self._open_contours:
-            raise ValueError("Use close() on every contour of a filled path")
-        return tuple(self._commands)
 
 
 class Canvas:
@@ -159,9 +128,33 @@ class Canvas:
 
     def clip(self, path):
         """Intersect the current clip with the interior of a closed path."""
-        if not isinstance(path, Path):
-            raise TypeError("Expected a Path")
-        return self._scope(Clip, path._snapshot(filled=True))
+        return self._scope(Clip, _commands(path, filled=True))
+
+    def group(self, *, opacity=1, blend="normal", blur=0, shadow=None):
+        """Composite children as a single isolated layer."""
+        opacity = _number(opacity)
+        if not 0 <= opacity <= 1:
+            raise ValueError("Group opacity must be between 0 and 1")
+        if blend not in ("normal", "multiply", "screen", "overlay", "darken", "lighten", "plus"):
+            raise ValueError(f"Unknown group blend mode {blend!r}")
+        if shadow is not None and not isinstance(shadow, Shadow):
+            raise TypeError("Expected a Shadow")
+        return self._scope(Group, opacity, blend, _blur(blur), shadow)
+
+    def _source(self, source):
+        if not isinstance(source, Canvas):
+            raise TypeError("Expected a source Canvas")
+        if source is self or source._stack:
+            raise ValueError("Use a different canvas with no open scopes as the source")
+        return tuple(source.shapes)
+
+    def mask(self, source):
+        """Restrict the enclosed layer to the alpha of another canvas."""
+        return self._scope(Mask, self._source(source))
+
+    def draw(self, source):
+        """Replay a snapshot of another canvas in the current local coordinates."""
+        self._target.extend(self._source(source))
 
     def polygon(self, points, *, fill=None, stroke=None):
         vertices = tuple(map(_point, points))
@@ -182,9 +175,7 @@ class Canvas:
         self._target.append(Ellipse(_point(center), _positive(rx), _positive(ry), *_style(fill, stroke)))
 
     def path(self, path, *, fill=None, stroke=None):
-        if not isinstance(path, Path):
-            raise TypeError("Expected a Path")
-        commands = path._snapshot(filled=fill is not None)
+        commands = _commands(path, filled=fill is not None)
         self._target.append(PathShape(commands, *_style(fill, stroke)))
 
     def line(self, start, end, *, stroke):

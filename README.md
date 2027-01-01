@@ -19,8 +19,9 @@ can execute Python with local file access. Only use trusted inputs.
 Open `Build/2d/Preview/crystal/Preview.png` to see the drawing on blue.
 Use `Drawing.png` for the transparent image. Edit the
 [recipe](engines/2d/examples/crystal.py) and try a smaller size in a fresh directory.
-Explore [strokes and Bézier paths](engines/2d/README.md#try-curves-and-cutouts)
-or [gradients and local coordinates](engines/2d/README.md#place-a-motif-or-light-a-surface).
+Explore [strokes and Bézier paths](engines/2d/README.md#try-curves-and-cutouts),
+[gradients and local coordinates](engines/2d/README.md#place-a-motif-or-light-a-surface)
+or [masks and layered effects](engines/2d/README.md#combine-parts-in-a-shield).
 
 ## Build a lantern
 

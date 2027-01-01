@@ -59,5 +59,19 @@ Try these changes on copies and use a fresh output directory for each.
 - Adjust the `halo` colors in the [flame](examples/flame.py) and
   compare the glow on light and dark backgrounds.
 
+## Combine parts in a shield
+
+Open the [shield recipe](examples/shield.py) to see how a
+[group or mask](API.md#reuse-artwork-and-composite-layers)
+affects several shapes at once.
+
+```powershell
+./scripts/agent-art.ps1 2d preview engines/2d/examples/shield.py -Size 256
+```
+
+In a copy, lower the opacity of the glow around the moon and star.
+Check that the glow dims while the sharp shapes stay bright. Inspect
+the edge of the transparent `Drawing.png` for any clipped shadow.
+
 See the [Python API and report](API.md), [architecture](ARCHITECTURE.md),
 [tests](TESTING.md) and [project guidance](AGENTS.md).
