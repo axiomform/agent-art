@@ -5,10 +5,12 @@ from pathlib import Path
 import sys
 import unittest
 
+import numpy as np
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
+from agentart._pixels import to_image
 from agentart.drawing import Canvas
 from agentart.rendering import render
 
@@ -69,6 +71,20 @@ class RenderingTest(unittest.TestCase):
         centroid = sum((x + .5) * weight for x, weight in enumerate(weights)) / sum(weights)
         self.assertAlmostEqual(centroid, 10.1, delta=.05)
 
+    def test_first_disc_matches_source_over_on_transparent_pixels(self):
+        for color in ("#53B7FF01", "#D1658524", "#15A2F780", "#FFFFFF"):
+            with self.subTest(color=color):
+                first = Canvas(43)
+                reference = Canvas(43)
+                # A clipped polygon leaves the destination transparent but
+                # forces ordinary source-over for the following disc.
+                rectangle(reference, -5, -5, -1, -1, "#FFFFFF")
+                for canvas in (first, reference):
+                    canvas.disc((13.45, 22.375), 18.1, fill=color)
+                    canvas.disc((21, 22), 3.5, fill="#EE003380")
+                    rectangle(canvas, 3, 19, 10, 31, "#00FF0080")
+                self.assertEqual(render(first, 43).tobytes(), render(reference, 43).tobytes())
+
     def test_self_intersection_uses_even_odd_fill(self):
         canvas = Canvas(10)
         canvas.polygon([(5, 10), (8, 0), (0, 6), (10, 6), (2, 0)], fill="#FFFFFF")
@@ -106,6 +122,16 @@ class RenderingTest(unittest.TestCase):
         canvas.polygon([joint, (43, 0), (43, 43)], fill="#00FF0080")
         self.assertEqual(render(canvas, 43).getchannel("A").getextrema(), (128, 128))
 
+    def test_multiple_joints_follow_the_edge_in_both_directions(self):
+        joints = [(n, n) for n in (0, 5.8, 12.555, 27.32, 41.1, 43)]
+        for reverse in (False, True):
+            canvas = Canvas(43)
+            face = [(0, 0), (0, 43), (43, 43)]
+            canvas.polygon(face[::-1] if reverse else face, fill="#FF000080")
+            for a, b in zip(joints, joints[1:]):
+                canvas.polygon([a, (43, 0), b], fill="#0000FF80")
+            self.assertEqual(render(canvas, 43).getchannel("A").getextrema(), (128, 128))
+
     def test_intentional_gap(self):
         canvas = Canvas(43)
         rectangle(canvas, 0, 0, 21.25, 43, "#FFFFFF")
@@ -117,6 +143,25 @@ class RenderingTest(unittest.TestCase):
         rectangle(canvas, 0, 0, .5, 1, "#FF0000")
         rectangle(canvas, .5, 0, 1, 1, "#0000FF55")
         self.assertEqual(render(canvas, 1).getpixel((0, 0)), (191, 0, 64, 170))
+
+    def test_flat_and_mixed_samples_across_strips(self):
+        # Each changed pixel differs at just one of its 16 sample positions.
+        # Exercise both sparse edges and dense detail, including a partial strip.
+        size = 129
+        for dense in (False, True):
+            samples = np.empty((4 * size, 4 * size, 4), dtype=np.float16)
+            samples[:] = (.5, 0, 0, .5)
+            expected = Image.new("RGBA", (size, size), (255, 0, 0, 128))
+            for y in range(size):
+                for x in range(size if dense else 2):
+                    row, col = divmod(y % 16, 4)
+                    if x % 2:
+                        samples[4 * y + row, 4 * x + col] = (.5, 0, 0, 1)
+                        expected.putpixel((x, y), (240, 0, 0, 135))
+                    else:
+                        samples[4 * y + row, 4 * x + col] = (0, 0, .5, .5)
+                        expected.putpixel((x, y), (239, 0, 16, 128))
+            self.assertEqual(to_image(samples, 4).tobytes(), expected.tobytes())
 
     def test_rounded_zero_alpha_clears_rgb(self):
         canvas = Canvas(1)

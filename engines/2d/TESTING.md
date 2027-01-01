@@ -12,7 +12,10 @@ environment and checks three boundaries.
 - [Rendering](tests/test_rendering.py) checks one-pixel bars at odd and
   even sizes, fractional placement, clipping, even-odd fill and low-alpha
   colors after PNG encoding. Adjoining translucent faces must keep their
-  original opacity along a shared edge. Overlapping faces must blend.
+  original opacity along a shared edge, including multiple T-junctions.
+  Overlapping faces must blend. A first disc must match source-over on
+  transparent pixels. Flat and mixed sample blocks must give the expected
+  RGBA values across strip boundaries.
 - [Recipes and CLI](tests/test_drawing.py) check paint order, the upward Y
   axis, entry points, invalid inputs, failure diagnostics and report
   contents. Recipe logging must leave JSON output readable. For the

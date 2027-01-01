@@ -1,5 +1,6 @@
 """Rasterize ordered drawing operations on a transparent Skia CPU surface."""
 
+from bisect import bisect_left, bisect_right
 from itertools import pairwise
 from math import isclose
 
@@ -18,15 +19,22 @@ PIXEL_FORMAT = "rgba_f16"
 def _split_edges(points, vertices):
     # Skia rounds edge slopes during scan conversion. At a T-junction both
     # sides must use the same segments, even when the joint is fractional.
+    vertices = sorted(vertices)
     result = []
     for start, end in pairwise((*points, points[0])):
         result.append(start)
         x, y = start
         dx, dy = end[0] - x, end[1] - y
         low, high = sorted((start, end))
-        joints = [(u, v) for u, v in vertices if low < (u, v) < high
-                  and isclose((u - x) * dy, (v - y) * dx, rel_tol=1e-12)]
-        result.extend(sorted(joints, reverse=start > end))
+        # Tuple order gives an open interval even on a vertical edge.
+        first = bisect_right(vertices, low)
+        last = bisect_left(vertices, high, first)
+        candidates = vertices[first:last]
+        if start > end:
+            candidates.reverse()
+        for u, v in candidates:
+            if isclose((u - x) * dy, (v - y) * dx, rel_tol=1e-12):
+                result.append((u, v))
     return result
 
 
@@ -78,10 +86,14 @@ def _rasterize(canvas, width):
     target.scale(scale, -scale)
 
     paths, adjoining = _polygons(canvas.shapes)
-    paint = skia.Paint(BlendMode=skia.BlendMode.kSrcOver)
+    paint = skia.Paint()
     for i, shape in enumerate(canvas.shapes):
         if not shape.fill[3]:
             continue
+        # A first disc covers transparent black. Source gives the same
+        # coverage without reading the destination for every sample.
+        first_disc = i == 0 and isinstance(shape, Disc)
+        paint.setBlendMode(skia.BlendMode.kSrc if first_disc else skia.BlendMode.kSrcOver)
         paint.setColor4f(skia.Color4f(*(channel / 255 for channel in shape.fill)))
         if isinstance(shape, Disc):
             paint.setAntiAlias(True)

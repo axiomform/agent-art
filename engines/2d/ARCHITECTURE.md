@@ -17,13 +17,19 @@ starts a fresh interpreter in isolated mode with bytecode writes disabled.
 3. The [renderer](src/agentart/rendering.py) maps the upward Y axis to
    image rows once, preserving fractional coordinates. Skia clips and
    paints the shapes in order on one transparent CPU surface using
-   source-over compositing. The surface stores premultiplied sRGB colors
+   source-over compositing. When the first shape is a disc, Skia can
+   write its antialiased coverage directly because the destination is
+   still transparent black. The surface stores premultiplied sRGB colors
    in RGBA F16 to preserve color precision at low alpha.
 4. [Pixel conversion](src/agentart/_pixels.py) uses NumPy to average
    each 4×4 block of premultiplied samples before converting the result
    to straight-alpha RGBA8. It processes strips of rows to limit memory
-   for float32 sums. Pillow receives an independent image that remains
-   valid after the Skia surface and its buffer are released.
+   for float32 sums. In areas with little detail, a block of identical
+   RGBA samples needs only one sample multiplied by 16. Mixed blocks
+   retain the same summation order whether processed individually or
+   across a whole strip. Pixels whose alpha rounds to zero have zero RGB.
+   Pillow receives an independent image that remains valid after the
+   Skia surface and its buffer are released.
 
 ## Edge coverage
 
@@ -37,7 +43,11 @@ bounding boxes alone do not establish a shared edge.
 At a T-junction, a long edge on one side meets shorter segments on the
 other. Skia can round their slopes differently. The renderer splits the
 long edge at the adjoining vertices in the temporary path so both sides
-use the same segments. The recipe's geometry and paint order stay intact.
+use the same segments. It sorts the neighboring vertices once per polygon
+and uses binary search to find those strictly between each pair of
+endpoints in coordinate order. Only collinear candidates become joints,
+in the direction of the edge. The recipe's geometry and paint order stay
+intact.
 
 ## Publication
 
