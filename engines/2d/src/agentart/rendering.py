@@ -60,13 +60,18 @@ def _polygons(shapes):
     return paths, adjoining
 
 
-def _rasterize(canvas, width):
+def _surface(width):
     pixels = np.zeros((width, width, 4), dtype=np.float16)
     info = skia.ImageInfo.Make(width, width, skia.kRGBA_F16_ColorType,
                                skia.kPremul_AlphaType, skia.ColorSpace.MakeSRGB())
     surface = skia.Surface.MakeRasterDirect(info, pixels)
     if surface is None:
         raise RuntimeError("Cannot create the 2D CPU surface")
+    return pixels, surface
+
+
+def _rasterize(canvas, width):
+    pixels, surface = _surface(width)
     target = surface.getCanvas()
     scale = width / canvas.size
     target.translate(0, width)

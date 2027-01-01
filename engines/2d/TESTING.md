@@ -28,3 +28,31 @@ For rendering changes, [try the crystal](README.md) at both sizes.
 Inspect the transparent PNG on light and dark surfaces. Keep the small
 version at native size when judging the outline. For installation or
 dispatcher changes, also run the [isolation checks](../../TESTING.md#isolation).
+
+## Measure rendering performance
+
+Run the [benchmark](scripts/benchmark.py) from the checkout root on an idle
+machine. Use the same interpreter, dependencies and options on both revisions.
+
+```powershell
+./Build/2d/venv/Scripts/python.exe -I -B -X utf8 engines/2d/scripts/benchmark.py
+./Build/2d/venv/Scripts/python.exe -I -B -X utf8 engines/2d/scripts/benchmark.py --cases crystal overlapping-polygons --sizes 256 1024 --runs 5 --json
+```
+
+Each row reports medians from five fresh processes by default. The cases
+cover the crystal, 256 translucent discs and 32 translucent polygons of 64
+vertices each. The synthetic drawings compare separated shapes with the
+same shapes clustered at the center. The default sizes are 43, 256 and
+1024 pixels.
+
+- `startup` includes Python launch and imports. `recipe` builds the canvas.
+- `render` includes surface allocation, polygon preparation, drawing,
+  downsampling, alpha conversion and construction of the Pillow image.
+  The stage timers run inside this interval. Allocation can defer memory
+  costs until the first draw. Medians need not add up to the total.
+- `png` measures the first transparent PNG encoded in memory. The benchmark
+  excludes PowerShell, disk output and preview compositing.
+- Times are in milliseconds. `peak_mib` is the process peak working set in MiB.
+
+Compare these measurements alongside the pixel tests. Elapsed times vary
+with the machine and its workload.
