@@ -8,12 +8,53 @@ import numpy as np
 from PIL import Image
 import skia
 
-from .drawing import Canvas, Disc, Polygon
+from .drawing import Canvas, Disc, Ellipse, PathShape, Polygon, Rectangle
 from ._pixels import to_image
 
 
 SAMPLING = 4
 PIXEL_FORMAT = "rgba_f16"
+
+_CAPS = {"butt": skia.Paint.kButt_Cap, "round": skia.Paint.kRound_Cap,
+         "square": skia.Paint.kSquare_Cap}
+_JOINS = {"miter": skia.Paint.kMiter_Join, "round": skia.Paint.kRound_Join,
+          "bevel": skia.Paint.kBevel_Join}
+
+
+def _path(commands):
+    path = skia.Path()
+    path.setFillType(skia.PathFillType.kEvenOdd)
+    verbs = {"M": path.moveTo, "L": path.lineTo, "Q": path.quadTo,
+             "C": path.cubicTo, "Z": path.close}
+    for verb, points in commands:
+        verbs[verb](*points)
+    return path
+
+
+def _outline(shape):
+    if isinstance(shape, PathShape):
+        return _path(shape.commands)
+    if isinstance(shape, Rectangle):
+        bounds = skia.Rect.MakeXYWH(*shape.origin, shape.width, shape.height)
+        return skia.Path.RRect(bounds, shape.radius, shape.radius)
+    if isinstance(shape, Ellipse):
+        x, y = shape.center
+        return skia.Path.Oval(skia.Rect.MakeLTRB(x - shape.rx, y - shape.ry, x + shape.rx, y + shape.ry))
+    if isinstance(shape, Polygon):
+        return skia.Path.Polygon(shape.points, True, skia.PathFillType.kEvenOdd)
+    raise TypeError(f"Unknown drawing operation {type(shape).__name__}")
+
+
+def _paint(color, stroke=None):
+    paint = skia.Paint(AntiAlias=True)
+    paint.setColor4f(skia.Color4f(*(channel / 255 for channel in color)))
+    if stroke:
+        paint.setStyle(skia.Paint.kStroke_Style)
+        paint.setStrokeWidth(stroke.width)
+        paint.setStrokeCap(_CAPS[stroke.cap])
+        paint.setStrokeJoin(_JOINS[stroke.join])
+        paint.setStrokeMiter(4)
+    return paint
 
 
 def _split_edges(points, vertices):
@@ -41,7 +82,7 @@ def _split_edges(points, vertices):
 def _polygons(shapes):
     bounds = {}
     for i, shape in enumerate(shapes):
-        if isinstance(shape, Polygon) and shape.fill[3]:
+        if isinstance(shape, Polygon) and shape.fill and shape.fill[3]:
             xs, ys = zip(*shape.points)
             bounds[i] = min(xs), min(ys), max(xs), max(ys)
 
@@ -86,23 +127,33 @@ def _rasterize(canvas, width):
     target.scale(scale, -scale)
 
     paths, adjoining = _polygons(canvas.shapes)
-    paint = skia.Paint()
     for i, shape in enumerate(canvas.shapes):
-        if not shape.fill[3]:
+        fill, stroke = shape.fill, shape.stroke
+        visible_fill = fill and fill[3]
+        visible_stroke = stroke and stroke.color[3]
+        if not visible_fill and not visible_stroke:
             continue
-        # A first disc covers transparent black. Source gives the same
-        # coverage without reading the destination for every sample.
-        first_disc = i == 0 and isinstance(shape, Disc)
-        paint.setBlendMode(skia.BlendMode.kSrc if first_disc else skia.BlendMode.kSrcOver)
-        paint.setColor4f(skia.Color4f(*(channel / 255 for channel in shape.fill)))
-        if isinstance(shape, Disc):
-            paint.setAntiAlias(True)
-            target.drawCircle(*shape.center, shape.radius, paint)
-        elif isinstance(shape, Polygon):
-            paint.setAntiAlias(i not in adjoining)
-            target.drawPath(paths[i], paint)
-        else:
-            raise TypeError(f"Unknown drawing operation {type(shape).__name__}")
+        disc = isinstance(shape, Disc)
+        path = paths.get(i)
+        if not disc and path is None:
+            path = _outline(shape)
+        if visible_fill:
+            paint = _paint(fill)
+            if disc:
+                # The first disc covers transparent black.
+                if i == 0:
+                    paint.setBlendMode(skia.BlendMode.kSrc)
+                target.drawCircle(*shape.center, shape.radius, paint)
+            else:
+                paint.setAntiAlias(i not in adjoining)
+                target.drawPath(path, paint)
+        if visible_stroke:
+            paint = _paint(stroke.color, stroke)
+            if disc:
+                target.drawCircle(*shape.center, shape.radius, paint)
+            else:
+                # T-junctions affect fill coverage only. Keep original joins.
+                target.drawPath(_outline(shape) if i in paths else path, paint)
     return pixels
 
 

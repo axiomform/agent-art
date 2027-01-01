@@ -7,27 +7,31 @@ After [setup](DEVELOPMENT.md), run from the agent-art root.
 ```
 
 The [suite](scripts/verify.ps1) runs `doctor` in the selected Python
-environment and checks three boundaries.
+environment and checks four boundaries.
 
+- [Geometry](tests/test_geometry.py) checks path snapshots, open and
+  closed contours, coordinate validation and stroke options without Skia.
 - [Rendering](tests/test_rendering.py) checks one-pixel bars at odd and
   even sizes, fractional placement, clipping, even-odd fill and low-alpha
   colors after PNG encoding. Adjoining translucent faces must keep their
   original opacity along a shared edge, including multiple T-junctions.
   Overlapping faces must blend. A first disc must match source-over on
   transparent pixels. Flat and mixed sample blocks must give the expected
-  RGBA values across strip boundaries.
+  RGBA values across strip boundaries. Stroke checks cover thin lines,
+  caps, joins, outline placement, curved holes and overlapping colors.
 - [Recipes and CLI](tests/test_drawing.py) check paint order, the upward Y
   axis, entry points, invalid inputs, failure diagnostics and report
   contents. Recipe logging must leave JSON output readable. For the
   43-pixel crystal, preview and export must produce identical
   `Drawing.png` bytes. All 374 pixel centers more than one pixel inside
-  the main outline must remain fully opaque.
+  the main outline must remain fully opaque. The key must keep its
+  transparent opening in preview and export.
 - [Setup](tests/test_setup.ps1) installs offline in a disposable embedded
   copy without the 3D engine. It tests repair of missing and damaged
   wheels, dependency version diagnostics, interpreter selection, preview
   and export.
 
-For rendering changes, [try the crystal](README.md) at both sizes.
+For rendering changes, [try the examples](README.md) at 43, 256 and 1024 px.
 Inspect the transparent PNG on light and dark surfaces. Keep the small
 version at native size when judging the outline. For installation or
 dispatcher changes, also run the [isolation checks](../../TESTING.md#isolation).
@@ -43,7 +47,7 @@ machine. Use the same interpreter, dependencies and options on both revisions.
 ```
 
 Each row reports medians from five fresh processes by default. The cases
-cover the crystal, 256 translucent discs and 32 translucent polygons of 64
+cover the crystal, feather and key, 256 translucent discs and 32 translucent polygons of 64
 vertices each. The synthetic drawings compare separated shapes with the
 same shapes clustered at the center. The default sizes are 43, 256 and
 1024 pixels.

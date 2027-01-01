@@ -11,7 +11,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from agentart._pixels import to_image
-from agentart.drawing import Canvas
+from agentart.drawing import Canvas, Path as Outline, Stroke
 from agentart.rendering import render
 
 
@@ -20,6 +20,75 @@ def rectangle(canvas, left, bottom, right, top, color):
 
 
 class RenderingTest(unittest.TestCase):
+    def test_fractional_stroke_coverage_and_scaling(self):
+        for size, shift, width, expected in [(43, 0, 1, [255]), (44, 0, 1, [128, 128]),
+                                             (43, .25, 1, [191, 64]), (43, 0, .1, [25])]:
+            with self.subTest(size=size, shift=shift, width=width):
+                canvas = Canvas(size * 2)
+                x = size + 2 * shift
+                canvas.line((x, -1), (x, 2 * size + 1), stroke=Stroke("#FFFFFF", 2 * width))
+                row = np.asarray(render(canvas, size))[size // 2, :, 3]
+                self.assertEqual(row[row != 0].tolist(), expected)
+
+    def test_caps_and_continuous_joins(self):
+        for cap, bounds in [("butt", (10, 16, 30, 24)), ("square", (6, 16, 34, 24)),
+                            ("round", (6, 16, 34, 24))]:
+            canvas = Canvas(40)
+            canvas.line((10, 20), (30, 20), stroke=Stroke("#FFFF0080", 8, cap=cap))
+            image = render(canvas, 40)
+            self.assertEqual(image.getbbox(), bounds)
+            self.assertEqual(image.getpixel((6, 16))[3], 128 if cap == "square" else 0)
+        for join in ("round", "bevel", "miter"):
+            canvas = Canvas(40)
+            canvas.polyline([(4, 20), (20, 20), (20, 36)], stroke=Stroke("#FF000080", 16, join=join))
+            alpha = render(canvas, 40).getchannel("A")
+            self.assertEqual(alpha.getextrema(), (0, 128))
+            self.assertEqual(alpha.getpixel((20, 20)), 128)
+            self.assertEqual(alpha.getpixel((27, 27)), 128 if join == "miter" else 0)
+            self.assertEqual(alpha.getpixel((25, 24)), 0 if join == "bevel" else 128)
+
+    def test_compound_curves_and_snapshot(self):
+        outer = (Outline().move_to((4, 6)).quad_to((20, 38), (36, 6))
+                 .cubic_to((28, 2), (12, 2), (4, 6)).close())
+        canvas = Canvas(40)
+        canvas.path(outer, fill="#FF0000")
+        # Same winding as the outer curve. Only the second draw has a hole.
+        outer.move_to((18, 8)).line_to((20, 16)).line_to((22, 8)).close()
+        canvas.path(outer, fill="#00FF00")
+        image = render(canvas, 40)
+        self.assertEqual(image.getpixel((20, 29)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((20, 20)), (0, 255, 0, 255))
+        self.assertEqual(image.getpixel((20, 35)), (0, 255, 0, 255))
+        self.assertEqual(image.getpixel((20, 16))[3], 0)
+
+    def test_fill_before_centered_stroke(self):
+        for kind in ("disc", "rect", "ellipse", "polygon"):
+            with self.subTest(kind=kind):
+                canvas = Canvas(40)
+                options = dict(fill="#FF000080", stroke=Stroke("#0000FF80", 6))
+                if kind == "disc":
+                    canvas.disc((20, 20), 10, **options)
+                elif kind == "ellipse":
+                    canvas.ellipse((20, 20), 10, 13, **options)
+                elif kind == "rect":
+                    canvas.rect((10, 10), 20, 20, radius=6, **options)
+                else:
+                    canvas.polygon([(10, 10), (30, 10), (30, 30), (10, 30)], **options)
+                image = render(canvas, 40)
+                self.assertEqual(image.getpixel((20, 20)), (255, 0, 0, 128))
+                self.assertEqual(image.getpixel((11, 20)), (85, 0, 170, 192))
+                self.assertEqual(image.getpixel((8, 20)), (0, 0, 255, 128))
+                self.assertEqual(image.getpixel((7, 7))[3], 128 if kind == "polygon" else 0)
+
+    def test_stroke_only_and_transparent_fill(self):
+        for fill in (None, "#11223300"):
+            canvas = Canvas(40)
+            canvas.polygon([(5, 5), (5, 35), (35, 35), (35, 5)], fill=fill,
+                           stroke=Stroke("#AA5500", width=2))
+            image = render(canvas, 40)
+            self.assertEqual(image.getbbox(), (4, 4, 36, 36))
+            self.assertEqual(image.getpixel((20, 20))[3], 0)
+
     def test_size_limits_and_clipping(self):
         canvas = Canvas(2)
         rectangle(canvas, -1, -1, 3, 3, "#ABCDEF")

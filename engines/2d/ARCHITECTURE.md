@@ -14,6 +14,9 @@ starts a fresh interpreter in isolated mode with bytecode writes disabled.
 2. A [Canvas](src/agentart/drawing.py) records geometry and straight-alpha
    sRGB colors in paint order. It owns the square design space and stays
    independent of the rendering libraries, output size and file paths.
+   A mutable path builder records contours in design units. Each drawing
+   call snapshots its points, commands and styles. The renderer constructs
+   an even-odd Skia path from these commands at render time.
 3. The [renderer](src/agentart/rendering.py) maps the upward Y axis to
    image rows once, preserving fractional coordinates. Skia clips and
    paints the shapes in order on one transparent CPU surface using
@@ -33,8 +36,8 @@ starts a fresh interpreter in isolated mode with bytecode writes disabled.
 
 ## Edge coverage
 
-Skia antialiases discs and isolated polygons so fine details can contribute
-even when they fall between sample centers. Independently antialiasing two
+Skia antialiases isolated shapes so fine details can contribute even
+when they fall between sample centers. Independently antialiasing two
 adjoining polygons can leave a translucent seam. When two polygons share
 an edge in either direction, the renderer disables Skia antialiasing for
 both polygons and lets the 4×4 average smooth their edges. Overlapping
@@ -48,6 +51,12 @@ and uses binary search to find those strictly between each pair of
 endpoints in coordinate order. Only collinear candidates become joints,
 in the direction of the edge. The recipe's geometry and paint order stay
 intact.
+
+Only visible polygon fills participate in edge matching. Separate Bézier
+paths receive independent antialiasing. A stroke uses the original outline
+and a single centered stroke pass, including joins and caps. It paints over
+the fill using source-over even on a first disc. The two passes count as
+one shape in the report.
 
 ## Publication
 

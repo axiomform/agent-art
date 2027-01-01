@@ -96,6 +96,17 @@ class DrawingTest(unittest.TestCase):
                     "canvas_size": 100, "shape_count": 16, "size": 43, "artifacts": files,
                 })
 
+    def test_pierced_key_preview_and_export(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            args = [ENGINE / "examples/key.py", "-Size", "43", "-OutputDirectory"]
+            preview = self.cli("preview", *args, root / "preview")["artifacts"]
+            exported = self.cli("export", *args, root / "export")["artifacts"]
+            self.assertEqual(Path(preview["drawing"]).read_bytes(), Path(exported["drawing"]).read_bytes())
+            with Image.open(exported["drawing"]) as image:
+                self.assertEqual(image.getpixel((30, 12)), (0, 0, 0, 0))
+                self.assertEqual(image.getpixel((30, 5))[3], 255)
+
     def test_recipe_entry_and_diagnostics(self):
         with TemporaryDirectory() as temp:
             source = Path(temp) / "sample.py"

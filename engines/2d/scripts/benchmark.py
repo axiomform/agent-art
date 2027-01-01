@@ -11,15 +11,16 @@ from time import perf_counter_ns
 
 
 ENGINE = Path(__file__).resolve().parents[1]
-CASES = ("crystal", "isolated-discs", "overlapping-discs", "isolated-polygons", "overlapping-polygons")
+EXAMPLES = ("crystal", "feather", "key")
+CASES = (*EXAMPLES, "isolated-discs", "overlapping-discs", "isolated-polygons", "overlapping-polygons")
 SIZES = (43, 256, 1024)
 
 
 def recipe(case):
     from agentart.drawing import Canvas
 
-    if case == "crystal":
-        source = ENGINE / "examples/crystal.py"
+    if case in EXAMPLES:
+        source = ENGINE / f"examples/{case}.py"
         sys.path.insert(1, str(source.parent))
         sys.argv = [str(source)]
         return runpy.run_path(str(source))["build"]()

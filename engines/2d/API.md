@@ -6,37 +6,94 @@ beside it. Module code runs with local file access, including imports.
 The launcher puts this engine's `src` ahead of the recipe directory and
 skips the recipe's `if __name__ == "__main__"` block.
 
+This pendant uses one path with two closed contours. The smaller contour
+leaves a hole for the cord.
+
 ```python
-from agentart.drawing import Canvas
+from agentart.drawing import Canvas, Path, Stroke
 
 
 def build():
-    paper = Canvas(size=100)
-    paper.disc((50, 52), 42, fill="#77DDFF40")
-    paper.polygon([(26, 63), (50, 90), (74, 63), (50, 12)], fill="#288ECF")
-    paper.polygon([(26, 63), (50, 90), (50, 12)], fill="#99E8FF")
-    return paper
+    canvas = Canvas(size=100)
+    pendant = (
+        Path().move_to((50, 92))
+        .cubic_to((15, 60), (5, 10), (50, 10))
+        .cubic_to((95, 10), (85, 60), (50, 92))
+        .close()
+    )
+    pendant.move_to((42, 64)).quad_to((50, 80), (58, 64))
+    pendant.quad_to((50, 48), (42, 64)).close()
+    canvas.path(pendant, fill="#288ECF", stroke=Stroke("#99E8FF", width=3))
+    glint = Path().move_to((30, 36)).quad_to((30, 42), (34, 49))
+    canvas.path(glint, stroke=Stroke("#FFFFFF", width=4, cap="round"))
+    return canvas
 ```
 
 ## Draw on the canvas
 
+Start with `canvas = Canvas(size=100)` for a transparent square. Its positive
+side length sets the scale in design units. The origin is at the bottom
+left. X points right and Y points up. Use finite numbers for coordinates
+and lengths. Fractional values are valid.
+
+Pass `fill=`, `stroke=` or both as keyword arguments after the geometry.
+Lines and polylines take only a stroke. Fill and stroke colors are sRGB
+strings in `#RRGGBB` or `#RRGGBBAA` form. Keep full RGB values even for
+translucent colors. Alpha ranges from `00` (transparent) to `FF` (opaque)
+and defaults to `FF`.
+
 | Operation | Inputs and effect |
 | --- | --- |
-| `Canvas(size=100)` | Start a transparent square with positive side length in design units. The origin is at the bottom left. X points right and Y points up. |
-| `canvas.disc((x, y), radius, fill=...)` | Fill a circle with a positive radius in design units. |
-| `canvas.polygon(points, fill=...)` | Pass at least three coordinate pairs in outline order. The final edge is implicit. Self-intersecting outlines use the even-odd fill rule. |
+| `canvas.disc(center, radius, ...)` | Circle with a positive radius. |
+| `canvas.ellipse(center, rx, ry, ...)` | Ellipse with positive horizontal and vertical radii. |
+| `canvas.rect((x, y), width, height, radius=0, ...)` | Lower-left corner and positive dimensions. The corner radius can range from zero to half the shorter side. |
+| `canvas.polygon(points, ...)` | At least three coordinate pairs in outline order. The final edge is implicit. Self-intersections use even-odd fill. |
+| `canvas.line(start, end, stroke=...)` | One segment between two points. |
+| `canvas.polyline(points, stroke=...)` | At least two points forming one continuous open stroke. |
+| `canvas.path(path, ...)` | One or more [contours](#paths-and-holes) made of lines or Bézier curves. |
 
-Use finite numbers for coordinates and lengths. Fractional positions are
-valid. For `fill`, pass an sRGB color as `#RRGGBB` or `#RRGGBBAA`. Use
-the full RGB values even for translucent colors. Alpha ranges from `00`
-(transparent) to `FF` (opaque) and defaults to `FF`.
+Later shapes paint over earlier ones. Use polygons with matching endpoints
+for adjacent facets like the [crystal](examples/crystal.py). The renderer
+[matches shared polygon edges](ARCHITECTURE.md#edge-coverage) and
+antialiases separate paths independently.
 
-Later shapes paint over earlier ones. Use matching endpoints for
-translucent facets that meet along an edge. Their opacity increases
-wherever they overlap. The [renderer](ARCHITECTURE.md#from-a-recipe-to-pixels)
-clips to the square and averages a 4×4 grid of samples for each output
-pixel. Tiny details can disappear at smaller sizes. A fully transparent
-result fails the build.
+## Strokes
+
+Use `Stroke(color, width, *, cap="butt", join="miter")` for a centered
+outline. The width must be positive. A width of 2 on a 100-unit canvas
+spans 4 pixels at a 200-pixel output size. The stroke goes over the fill.
+Translucent colors gain opacity where they overlap.
+
+- `cap` controls open ends. `"butt"` stops at the endpoint. `"round"` and
+  `"square"` extend by half the stroke width.
+- `join` controls corners. Choose `"round"`, `"bevel"` or `"miter"`. A miter
+  falls back to a bevel past the miter limit of 4.
+
+For a translucent bend, draw one polyline so the segments share a join.
+Separate lines can increase opacity where their caps overlap.
+
+## Paths and holes
+
+Start with `Path()`. Each method adds to the same path and returns it.
+Pass each point as an `(x, y)` pair.
+
+1. Start each contour with `move_to(point)`.
+2. Add at least one segment with `line_to(point)`, `quad_to(control, end)`
+   or `cubic_to(control1, control2, end)`.
+3. Use `close()` to join the last point to the start. Every contour needs
+   an explicit `close()` for a fill. A stroke alone can follow open or
+   closed contours. Start a new contour with another `move_to`.
+
+For a hole, put the inner and outer contours in the same path as in the
+[key](examples/key.py). Even-odd fill alternates painted and unpainted
+areas each time a boundary is crossed, regardless of contour direction.
+Earlier shapes show through the unpainted areas. `canvas.path` takes a
+snapshot, so adding more segments later leaves earlier drawings intact.
+
+The [renderer](ARCHITECTURE.md#from-a-recipe-to-pixels) clips to the
+square and averages a 4×4 grid of samples for each output pixel. Check
+fine details like the [feather](examples/feather.py) at the intended
+size. A fully transparent result fails the build.
 
 ## Preview and export
 
@@ -61,7 +118,10 @@ same-size RGB image over dark blue (`#10223C`).
 
 The version 1 report identifies the engine, name, entry, canvas size
 in design units, pixel size, shape count and relative paths
-for the current images. Files from earlier runs can remain in a reused
-directory. Check the exit status and the current result before reading
-outputs. With `-Json`, successful commands return `ok` and absolute file
-paths under `artifacts`, including `report`.
+for the current images. Each canvas drawing call adds one to `shape_count`,
+even for a path with multiple contours and both a fill and a stroke.
+
+Files from earlier runs can remain in a reused directory. Check the exit
+status and the current result before reading outputs. With `-Json`,
+successful commands return `ok` and absolute file paths under `artifacts`,
+including `report`.
