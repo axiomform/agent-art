@@ -12,12 +12,12 @@ observe in a longer workflow.
 | [Python geometry](tests/test_geometry.py) | `./scripts/blender.ps1 -Script tests/test_geometry.py` | Local frames, repetitions and lofts agree in model space. Also run [solids](tests/test_primitives.py) or [paths](tests/test_paths.py) with the same launcher when relevant. |
 | [Diagnostics](tests/test_inspection.py) | `./scripts/blender.ps1 -Script tests/test_inspection.py` | Invalid inputs produce the expected errors. Check which conditions remain warnings. |
 | Export, materials, rendering or a shared engine change | `pwsh -File scripts/verify.ps1` | Run the [default suite](#default-suite), including comparisons across Blender processes. |
-| Installation or linked skill | `pwsh -File tests/test_setup.ps1` | A portable checkout selects the pinned Blender, links the skill and forwards commands from another directory. Conflicting files survive. |
+| Embedded setup and skill | `pwsh -File tests/test_setup.ps1` | A host uses its own CLI and skill even with a competing command on PATH. Repeated setup verifies Blender without changing PATH or writing to the user profile. |
 | Session state | `pwsh -File tests/test_sessions.ps1` | Failed builds, restore, branching, concurrent readers, interrupted writes, save and host rebinding preserve the expected baseline. |
 | CLI viewer, scene loading or layout patches | `pwsh -File tests/test_viewer.ps1` | Check live changes, pinned snapshots, history, listener reuse, expiry, route isolation and rejected patches. |
 | Browser logic | `npm test --prefix viewer` | [Node tests](viewer/tests/) exercise camera math, framing, transforms, undo, picking, measurements, resource reuse and out-of-order responses. |
 | Rendered scene, capture or comparison | `pwsh -File tests/test_capture.ps1` | Exercise [the shipped bundle in a browser](#browser-and-capture) and inspect reports. |
-| Documentation or navigation | [Documentation review](.agents/skills/development-docs/SKILL.md#review-a-change) | Check paths, anchors, task order, example inputs and references from the installed skill. |
+| Documentation or navigation | [Documentation review](.agents/skills/development-docs/SKILL.md#review-a-change) | Check paths, anchors, task order, example inputs and references from the embedded skill. |
 
 ## Default suite
 

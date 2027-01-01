@@ -1,6 +1,6 @@
 ---
 name: development-docs
-description: Write, reorganize or review agent-art design documents, user guides, development references and their links to the installed creative skill.
+description: Write, reorganize or review agent-art design documents, user guides, development references and their links to the embedded creative skill.
 ---
 
 # Maintain agent-art documentation
@@ -20,7 +20,7 @@ decision. Keep one full explanation and link to it where a reader needs it.
 | Which Python operation to call, what it consumes and what a build reports | [Python API](../../../API.md), with a working example or caller |
 | Which component owns state and when other components can read it | [Architecture](../../../ARCHITECTURE.md) for shared behavior, the nearest module architecture for local decisions |
 | What a scene author, CLI and browser must agree on | [Viewer contracts](../../../scripts/viewer/PROTOCOL.md) |
-| How to install, build or check a change | [Setup](../../../DEVELOPMENT.md), [viewer development](../../../viewer/DEVELOPMENT.md) and [test scenarios](../../../TESTING.md) |
+| How to embed, build or check a change | [Setup](../../../DEVELOPMENT.md), [viewer development](../../../viewer/DEVELOPMENT.md) and [test scenarios](../../../TESTING.md) |
 | How an agent protects work, reviews output and delivers it | [Creative skill](../agent-art/SKILL.md) and its task references |
 
 Describe design intent separately from current behavior. Mark unresolved
@@ -57,7 +57,7 @@ handoff. Remove it when complete or explicitly cancelled.
   Check relative paths with exact case, heading anchors and incoming links.
   Search for the old filename and title in plain text, including skill references.
 - Walk the changed task from the [homepage](../../../README.md) and
-  [project guidance](../../../AGENTS.md). Keep links in the installed
+  [project guidance](../../../AGENTS.md). Keep links in the embedded
   creative skill inside its directory. For checkout documentation, use a path under
   `agentart.repository` from `doctor -Json`.
 - Record the checks performed and what remains unverified in the change

@@ -5,10 +5,14 @@ description: Create, render, revise or compare procedural 3D assets and scenes w
 
 # agent-art
 
-Use PowerShell 7. Set `$aa` to the project's pinned script, `'./scripts/agent-art.ps1'`
-in an agent-art checkout, or `'agent-art'` elsewhere. See
-[project conventions and task guides](references/workflow.md) for recipes,
-scale, output locations and documentation in the selected checkout.
+Use PowerShell 7. Set `$aa` to the CLI in the same embedded checkout as
+this skill. For example, from a host root with agent-art in `Tools/agent-art`,
+run `$aa = (Resolve-Path -LiteralPath './Tools/agent-art/scripts/agent-art.ps1').Path`.
+From the agent-art root, use `$aa = './scripts/agent-art.ps1'`.
+
+If the embedded copy is missing, [check the project setup](references/troubleshooting.md).
+See [project conventions and task guides](references/workflow.md) for
+recipes, scale, output locations and documentation in this checkout.
 Only run trusted recipes. Blender executes their Python code.
 
 ## Choose the workflow

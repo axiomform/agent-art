@@ -1,7 +1,8 @@
 # Working on agent-art
 
-Start with the [repository overview](README.md). Use the checkout that owns
-the change. An installed `agent-art` command can point to a different copy.
+Start with the [repository overview](README.md). Use the [CLI](scripts/agent-art.ps1)
+and [skill](.agents/skills/agent-art/SKILL.md) from the checkout that owns the
+change. Resolve both by path inside the [embedded copy](DEVELOPMENT.md#embed-agent-art-in-a-project).
 
 ## Choose an entry point
 
@@ -34,6 +35,7 @@ ran and any gaps. For documentation-only changes, check the affected
 routes, links, commands and claims against the checkout.
 
 Keep repository prose in English and quote actual viewer labels in Chinese.
-Use `agent-art` for the project and command, `agentart` for the Python package.
+Use `agent-art` for the project, `./scripts/agent-art.ps1` for commands from
+the checkout root and `agentart` for the Python package.
 When a decision, workflow or contract changes, update its owning page and
 any entry points that direct readers to it.

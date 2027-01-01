@@ -1,11 +1,11 @@
 # Command reference
 
-Run `./scripts/agent-art.ps1` from the repository root in PowerShell 7.
-For a new installation, start with [setup](../../DEVELOPMENT.md#set-up-a-checkout).
+Run `./scripts/agent-art.ps1` from the agent-art root in PowerShell 7.
+For a new checkout, start with [setup](../../DEVELOPMENT.md#set-up-a-checkout).
 
 | Command | Task |
 | --- | --- |
-| `doctor` | [Check the installation](../../DEVELOPMENT.md#check-the-environment) |
+| `doctor` | [Check the embedded checkout](../../DEVELOPMENT.md#check-the-environment) |
 | `inspect`, `export`, `preview` | [Build a recipe once](#inspect-export-or-preview-a-recipe) |
 | `session new`, `session list`, `session status` | [Start a workspace](SESSIONS.md#continue-a-creative-session) or [find one](SESSIONS.md#resume-in-a-new-process) |
 | `session build`, `session history`, `session compare`, `session restore` | [Revise a model](SESSIONS.md#build-compare-and-restore) |

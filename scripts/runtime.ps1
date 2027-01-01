@@ -13,7 +13,7 @@ function Get-AgentArtRuntime([string] $Executable, [string] $Tools) {
             $source = 'configured'
             $Executable = [IO.File]::ReadAllText($AgentArtBlenderConfig).Trim()
             if (![IO.Path]::IsPathFullyQualified($Executable)) {
-                throw "Expected an absolute Blender executable in '$AgentArtBlenderConfig'. Run setup.ps1 -BlenderPath <file>."
+                throw "Expected an absolute Blender executable in '$AgentArtBlenderConfig'. Run '$PSScriptRoot/setup.ps1' with -BlenderPath <file>."
             }
         } else {
             $source = 'checkout'

@@ -22,7 +22,7 @@ $runtime = Get-AgentArtRuntime $BlenderPath $InstallDirectory
 $BlenderPath = $runtime.path
 if ($Install -and -not (Test-Path -LiteralPath $BlenderPath -PathType Leaf)) {
     if ($runtime.source -eq 'configured') {
-        throw "Missing configured Blender at '$BlenderPath'. Run setup.ps1 -BlenderPath <file>."
+        throw "Missing configured Blender at '$BlenderPath'. Run '$PSScriptRoot/setup.ps1' with -BlenderPath <file>."
     }
     if (-not $IsWindows -or [Runtime.InteropServices.RuntimeInformation]::OSArchitecture -ne 'X64') {
         throw "Automatic Blender installation requires Windows x64. Supply Blender $version with -BlenderPath."

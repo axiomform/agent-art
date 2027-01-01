@@ -7,6 +7,11 @@ opens the viewer, and a scene can reuse a GLB without its recipe.
 
 ## State ownership
 
+The host project pins [one copy of agent-art](DEVELOPMENT.md#embed-agent-art-in-a-project).
+Its CLI, Python package, viewer and creative skill travel together. The
+[setup script](scripts/setup.ps1) selects Blender for that checkout and
+leaves user command and skill discovery unchanged.
+
 | State | Owner | How other components use it |
 | --- | --- | --- |
 | Recipe, brief and host imports | The author or host project | The [engine](src/agentart/ARCHITECTURE.md) executes trusted Python. A session copies its two working files for each attempt. |

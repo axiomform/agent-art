@@ -1,8 +1,8 @@
 # Using agent-art
 
-Run the examples from the repository root in PowerShell 7. The examples
-use `./scripts/agent-art.ps1` from this checkout. If you installed the
-`agent-art` command, you can use it with paths to your own files.
+Run the examples from the agent-art root in PowerShell 7. In a host
+project, use the [embedded CLI](../../DEVELOPMENT.md#embed-agent-art-in-a-project)
+and pass paths relative to your working directory or absolute paths.
 
 | What do you have? | Where to start | What you get |
 | --- | --- | --- |

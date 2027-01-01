@@ -71,7 +71,7 @@ export function revisionPath(number: number) {
 
 export async function resource(path: string, signal?: AbortSignal) {
   const response = await fetch(path, { signal, cache: 'no-store' })
-  if (!response.ok) throw new Error('无法读取预览资源，请检查会话或重新运行 agent-art view。')
+  if (!response.ok) throw new Error('无法读取预览资源，请检查会话或用项目内的 agent-art.ps1 重新运行 view。')
   return response
 }
 

@@ -1,19 +1,19 @@
 # Projects and one-off recipes
 
-Use the project's pinned command and Blender wrapper when provided.
+Use the project's embedded CLI and follow its Blender setup instructions.
 Respect the project's scratch and publication locations. Keep experiments
 and comparison reports separate from approved references.
 
 ## Locate the matching documentation
 
-Use the pinned checkout or `agentart.repository` from an existing
-`doctor -Json` result. Resolve these paths under that root, even when
-the skill is installed in another project. For review alone, use the
-known checkout and the references here without running a build probe.
+Resolve these paths under the embedded agent-art root. If you have a
+`doctor -Json` result, check that `agentart.repository`, `agentart.entry`
+and `agentart.skill` identify that same checkout. For review alone, use
+the embedded files without running a build probe.
 
 | Decision | Checkout document |
 | --- | --- |
-| Install or update the tool | `DEVELOPMENT.md` |
+| Set up or update the embedded copy | `DEVELOPMENT.md` |
 | Choose Python operations or interpret a build report | `API.md` |
 | Choose a one-off command or resume work | `docs/guides/CLI.md` or `docs/guides/SESSIONS.md` |
 | Assemble a layout or use the browser | `docs/guides/SCENES.md` or `docs/guides/VIEWER.md` |

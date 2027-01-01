@@ -6,23 +6,33 @@ renders previews and exports GLB files. A [creative session](docs/guides/SESSION
 keeps the source and images for each revision so you can compare alternatives
 and pick up the work later.
 
-## Try the lantern
+## Embed agent-art in a project
 
-Use PowerShell 7 on Windows x64. [Setup](DEVELOPMENT.md#set-up-a-checkout)
-prepares Blender 4.5.18 LTS, installs the `agent-art` command and links the
-[`$agent-art` Codex skill](.agents/skills/agent-art/SKILL.md). For a
-checkout-only installation, use `./scripts/setup.ps1 -Local` and replace
-`agent-art` with `./scripts/agent-art.ps1` in the commands below.
-
-Only run recipes you trust. Blender executes their Python code.
+Use the [CLI](scripts/agent-art.ps1) and [Codex skill](.agents/skills/agent-art/SKILL.md)
+from the same embedded copy of agent-art. To add it as a Git submodule,
+run this once from the host project's root in PowerShell 7.
 
 ```powershell
-git clone https://github.com/axiomform/agent-art.git
-Set-Location agent-art
+git submodule add https://github.com/axiomform/agent-art.git Tools/agent-art
+```
+
+Follow the [host setup instructions](DEVELOPMENT.md#embed-agent-art-in-a-project)
+to record the revision, initialize an existing submodule and point the
+project's agents to its skill. Setup leaves the user's PATH and Codex
+skills untouched.
+
+## Try the lantern
+
+Run the examples from the agent-art directory. From the host root above,
+run `Set-Location ./Tools/agent-art` first.
+[Setup](DEVELOPMENT.md#set-up-a-checkout) prepares Blender 4.5.18 LTS on
+Windows x64. Only run recipes you trust. Blender executes their Python code.
+
+```powershell
 ./scripts/setup.ps1
-agent-art doctor
-agent-art preview examples/arcane_lantern.py -Glb -OutputDirectory Build/Lantern
-agent-art view Build/Lantern
+./scripts/agent-art.ps1 doctor
+./scripts/agent-art.ps1 preview examples/arcane_lantern.py -Glb -OutputDirectory Build/Lantern
+./scripts/agent-art.ps1 view Build/Lantern
 ```
 
 Open the printed URL to rotate the [lantern](examples/arcane_lantern.py).
@@ -58,5 +68,5 @@ before editing the file.
 | Write a recipe, inspect a mesh or choose an export | [Python API](API.md) · [CLI examples](docs/guides/CLI.md) |
 | Continue a model, arrange a scene or compare images | [Task guides](docs/guides/README.md) |
 | Understand the design and how edits survive | [Design index](docs/design/README.md) · [Walkthroughs](docs/design/FLOWS.md) |
-| Install locally or update a checkout | [Setup](DEVELOPMENT.md) · [Updates](DEVELOPMENT.md#update-an-existing-installation) |
+| Prepare or update the embedded copy | [Setup](DEVELOPMENT.md#set-up-a-checkout) · [Updates](DEVELOPMENT.md#update-the-embedded-copy) |
 | Change the tool and check my work | [Project guidance](AGENTS.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md) |

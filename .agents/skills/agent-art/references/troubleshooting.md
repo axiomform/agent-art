@@ -1,11 +1,11 @@
 # Environment and failures
 
-- If the command is missing, look for a project pin or trusted agent-art checkout
-  and use its absolute `scripts/agent-art.ps1` path. In a new terminal also check
-  `~/.local/bin/agent-art.ps1`. Use the repository's `DEVELOPMENT.md` for setup.
-  When only local setup is appropriate, `./scripts/setup.ps1 -Local` prepares
-  that checkout. An existing compatible executable can be supplied via
-  `-BlenderPath`. Only user setup changes command and skill discovery.
+- If `scripts/agent-art.ps1` is missing, check the host's project instructions
+  and restore its pinned copy, for example by initializing its submodule.
+  Never fall back to a command on PATH or a different checkout.
+- For Blender setup, follow the host's build instructions or run
+  `./scripts/setup.ps1` from the embedded agent-art directory. See its
+  `DEVELOPMENT.md` for the optional `-BlenderPath` argument.
 - `doctor -Json` reports the required runtime and path. An explicit executable
   on doctor is a one-time override. Pass it again to `session build` or configure
   it in this checkout. The engine uses Blender's bundled Python.

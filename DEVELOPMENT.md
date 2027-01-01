@@ -1,11 +1,39 @@
 # agent-art development
 
-Run commands in PowerShell 7 from the repository root. For modeling and
-scene tasks, see the [task guides](docs/guides/README.md). For changes to
+Use PowerShell 7. For modeling and scene tasks, see the
+[task guides](docs/guides/README.md). For changes to
 the tool, start with the [architecture](ARCHITECTURE.md) and choose the
 [checks for your change](TESTING.md).
 
+## Embed agent-art in a project
+
+Keep agent-art inside the host project. Pin the whole directory so the
+CLI, engine, viewer and [creative skill](.agents/skills/agent-art/SKILL.md)
+always come from the same revision. The examples use a Git submodule at
+`Tools/agent-art`. [Add it once](README.md#embed-agent-art-in-a-project)
+and commit the submodule reference and `.gitmodules` with the host project.
+
+After cloning a host that already records the submodule, run these commands
+from the **host root**.
+
+```powershell
+git submodule update --init -- Tools/agent-art
+./Tools/agent-art/scripts/setup.ps1
+./Tools/agent-art/scripts/agent-art.ps1 doctor -Json
+```
+
+In the host's `AGENTS.md`, direct agents to
+`Tools/agent-art/.agents/skills/agent-art/SKILL.md` for asset and scene work.
+In a script at the host root, use `$PSScriptRoot` to find the embedded CLI
+from any working directory. For example, run
+`& "$PSScriptRoot/Tools/agent-art/scripts/agent-art.ps1" doctor -Json`.
+Setup creates no user command or skill link and leaves PATH unchanged.
+
 ## Set up a checkout
+
+Run the remaining examples from the **agent-art root**, such as
+`Tools/agent-art` in the host above. Use the same paths when developing
+agent-art in its own checkout.
 
 Use a trusted checkout. The [setup script](scripts/setup.ps1) verifies
 Blender by building a small model. On Windows x64 it can install Blender
@@ -14,21 +42,13 @@ checks the downloaded archive against the pinned
 [SHA-256](https://download.blender.org/release/Blender4.5/blender-4.5.18.sha256).
 The engine uses Blender's bundled Python and NumPy.
 
-Choose one setup mode.
-
-| Use | Command | Effect |
-| --- | --- | --- |
-| Work on this checkout or pin it in another project | `./scripts/setup.ps1 -Local` | Prepare Blender and keep the user command, skill and PATH unchanged. Invoke `./scripts/agent-art.ps1` here. |
-| Use the tool from other directories | `./scripts/setup.ps1` | Install the `agent-art` launcher and link the [creative skill](.agents/skills/agent-art/SKILL.md). |
-| Install the launcher only | `./scripts/setup.ps1 -NoSkill` | Leave the user's skill directory alone. |
-
-A checkout-local setup is enough for the standalone modeling examples and
+This setup is enough for the standalone modeling examples and
 the [default test suite](TESTING.md#default-suite). [Browser capture](TESTING.md#browser-and-capture),
 [Node tests](viewer/DEVELOPMENT.md) and [host integration](TESTING.md#optional-host-project)
 have additional requirements.
 
 ```powershell
-./scripts/setup.ps1 -Local
+./scripts/setup.ps1
 ./scripts/agent-art.ps1 doctor -Json
 ```
 
@@ -38,7 +58,7 @@ To reuse a compatible executable, add `-BlenderPath` to setup. For example,
 adjust this path to match the installation.
 
 ```powershell
-./scripts/setup.ps1 -Local -BlenderPath 'D:/Tools/Blender/blender.exe'
+./scripts/setup.ps1 -BlenderPath 'D:/Tools/Blender/blender.exe'
 ```
 
 Setup saves the validated absolute path in this checkout's ignored
@@ -52,29 +72,10 @@ Windows x64. The [runtime selector](scripts/runtime.ps1) checks an explicit
 executable first, then the supplied tools directory, checkout configuration
 and finally the checkout default.
 
-### Use the installed command and skill
-
-The launcher at `~/.local/bin/agent-art.ps1` points to this checkout. Keep
-the checkout in place. On Windows, setup adds the directory to the user
-PATH if needed. Start a fresh terminal after a PATH change. A custom
-`-BinDirectory` selects a directory whose PATH entry you manage yourself.
-
-Setup links `$CODEX_HOME/skills/agent-art` (by default
-`~/.codex/skills/agent-art`) to the skill in this checkout. The Windows
-junction follows checkout updates. In a new Codex conversation, try
-“Use $agent-art to build a brass lantern. Review its four views and save
-a GLB with the source.”
-
-Setup refuses to replace a conflicting launcher or unrelated skill. To
-detach, inspect their targets first. Remove only the generated launcher
-and the skill link itself. Never recurse into the junction or remove the
-whole bin directory.
-
 ### Check the environment
 
-Run `agent-art doctor` for a summary or `agent-art doctor -Json` for a
-machine-readable result. Use `./scripts/agent-art.ps1` in place of
-`agent-art` for a local setup.
+Run `./scripts/agent-art.ps1 doctor` for a summary or add `-Json` for a
+machine-readable result.
 
 [Doctor](scripts/doctor.ps1) checks the pinned executable, builds the session
 template at 128 pixels per view and verifies the stored snapshot in a
@@ -83,20 +84,13 @@ and `capabilities`. Use `agentart.repository`, `agentart.entry` and
 `agentart.skill` to identify the selected checkout. On failure the exit code
 is nonzero and `code` and `error` describe the failure.
 
-## Update an existing installation
+## Update the embedded copy
 
-For the same checkout, the user launcher and linked skill follow source
-changes. Rerun the appropriate setup mode if the runtime changes and use
-`doctor` to confirm the selected checkout.
-
-If you previously used the `agentart` command, run `./scripts/setup.ps1`
-from the renamed checkout and verify it with `agent-art doctor`. Change
-scripted calls to `agent-art` or [the checkout launcher](scripts/agent-art.ps1)
-and use `$agent-art` in Codex. Setup leaves old entries alone. Inspect their
-targets before retiring the old launcher and skill link.
-
-Keep `agentart` in [Python imports](API.md#build-a-mesh), the doctor JSON
-and saved revision metadata. Existing sessions use the same storage paths.
+Select the desired revision in the embedded directory. Check the host's
+scripts and skill reference against that revision. Rerun setup if the
+required Blender version changed, then [check the environment](#check-the-environment)
+and test a host build. Record the tested revision in the host project.
+Other checkouts keep their own versions.
 
 ## Run a recipe
 
