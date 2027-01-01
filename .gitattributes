@@ -1,2 +1,2 @@
 * text=auto eol=lf
-viewer/dist/*.gz binary
+engines/*/viewer/dist/*.gz binary

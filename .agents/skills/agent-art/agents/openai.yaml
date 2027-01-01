@@ -1,4 +1,4 @@
 interface:
   display_name: "agent-art"
-  short_description: "Create, edit and review 3D models and scenes"
-  default_prompt: "Use $agent-art to build or revise a 3D model or scene, review it in the interactive preview and deliver the editable source with key views."
+  short_description: "Draw 2D graphics or create and review 3D models and scenes"
+  default_prompt: "Use $agent-art to choose the right engine for the artwork, build and inspect it, and deliver the editable source with its preview."

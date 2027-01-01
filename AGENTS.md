@@ -8,11 +8,11 @@ change. Resolve both by path inside the [embedded copy](DEVELOPMENT.md#embed-age
 
 | Task | Start here |
 | --- | --- |
-| Decide how creators should model, revise, assemble or review work | [Design index](docs/design/README.md) and the relevant flow |
-| Change the engine, CLI, session store or viewer | [Current architecture](ARCHITECTURE.md), then the affected module |
-| Change a scene, patch, viewer response or capture format | [Viewer contracts](scripts/viewer/PROTOCOL.md) and the readers and writers of that data |
-| Develop or run examples | [Setup](DEVELOPMENT.md), [task guides](docs/guides/README.md) and [Python API](API.md) |
-| Create, revise or review an asset or scene | [agent-art skill](.agents/skills/agent-art/SKILL.md) |
+| Change routing, embedding or engine boundaries | [Architecture](ARCHITECTURE.md), [setup](DEVELOPMENT.md) and [isolation](TESTING.md#isolation) |
+| Change 2D drawing, rendering or PNG output | [2D guidance](engines/2d/AGENTS.md) and [2D API](engines/2d/API.md) |
+| Change 3D models, sessions, scenes or viewer contracts | [3D guidance](engines/3d/AGENTS.md) and [design index](engines/3d/docs/design/README.md) |
+| Develop or run examples | [Setup](DEVELOPMENT.md), then the [2D](engines/2d/README.md) or [3D](engines/3d/README.md) workflow |
+| Create, revise or review a drawing, model or scene | [agent-art skill](.agents/skills/agent-art/SKILL.md) |
 | Write, reorganize or review documentation | [Development documentation skill](.agents/skills/development-docs/SKILL.md) |
 | Review changes, stage or commit | [Git skill](.agents/skills/git/SKILL.md) |
 
@@ -22,10 +22,12 @@ change. Resolve both by path inside the [embedded copy](DEVELOPMENT.md#embed-age
   change. For an architecture task, check the affected directories for an
   `ARCHITECTURE.ACCEPTED.md` and follow the [handoff guidance](.agents/skills/development-docs/SKILL.md#architecture-handoffs).
   A recorded decision alone gives no instruction to implement it.
-- Run trusted recipes only. Blender executes Python from the recipe and
+- Select `2d` or `3d` explicitly. Keep runtime selection, imports,
+  dependencies and artifact contracts within the selected engine.
+- Run trusted recipes only. Each engine executes Python from the recipe and
   its imports. Use a fresh output directory for experiments. Preserve the
   user's working sessions and any edits still in the viewer.
-- For viewer changes, check [which files need a rebuild](viewer/DEVELOPMENT.md).
+- For viewer changes, check [which files need a rebuild](engines/3d/viewer/DEVELOPMENT.md).
   Keep the checked-in bundle in sync with its sources.
 
 ## Verification and documentation

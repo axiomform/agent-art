@@ -1,58 +1,52 @@
 # agent-art architecture
 
-The [PowerShell CLI](scripts/agent-art.ps1) connects a Blender process that
-builds one model to a browser that displays finished models and layouts.
-Files carry the work between processes. A recipe can finish before anyone
-opens the viewer, and a scene can reuse a GLB without its recipe.
+An embedded checkout pins two independent engines at one Git revision.
+The host selects the engine at each invocation. A machine that only
+builds drawings needs no Blender installation. Model creation and scene
+review have no dependency on a drawing environment.
 
-## State ownership
+## Process and file boundaries
 
-The host project pins [one copy of agent-art](DEVELOPMENT.md#embed-agent-art-in-a-project).
-Its CLI, Python package, viewer and creative skill travel together. The
-[setup script](scripts/setup.ps1) selects Blender for that checkout and
-leaves user command and skill discovery unchanged.
+```text
+scripts/agent-art.ps1
+    2d  →  engines/2d/scripts/cli.ps1  →  local CPython venv  →  Build/2d/
+    3d  →  engines/3d/scripts/cli.ps1  →  Blender or local review  →  Build/3d/
+```
 
-| State | Owner | How other components use it |
-| --- | --- | --- |
-| Recipe, brief and host imports | The author or host project | The [engine](src/agentart/ARCHITECTURE.md) executes trusted Python. A session copies its two working files for each attempt. |
-| Construction mesh and textures | The recipe's Python process | Inspection, rendering and export borrow or consume the mesh according to the [Python API](API.md). |
-| Committed revisions and current selection | [Session workspace](scripts/sessions/ARCHITECTURE.md) | The viewer and comparison commands read verified snapshots by number. |
-| Layout, placements and named views | The authored scene or its generator | The [scene resolver](scripts/viewer/ARCHITECTURE.md) maps asset references to immutable GLB resources. |
-| Camera, selection and local edits | [Browser tab](viewer/ARCHITECTURE.md) | Interactive captures see the draft. A downloaded patch can be applied explicitly to its source. |
-| Review images and measurements of change | [Capture and comparison commands](scripts/viewer/PROTOCOL.md#capture-manifest) | Each run writes a separate directory so an earlier review can serve as a baseline. |
+The [dispatcher](scripts/agent-art.ps1) selects a literal engine directory.
+It forwards remaining PowerShell arguments, output and the exit status.
+Only the selected engine parses its commands, validates its dependencies
+or runs a recipe. [Setup](scripts/setup.ps1) uses the same route.
+[Verification](scripts/verify.ps1) can run an individual suite or check
+the boundary between engines.
 
-## From recipe to published model
+| Owner | State and decisions |
+| --- | --- |
+| Checkout | Selector names, CLI path, [skill routing](.agents/skills/agent-art/SKILL.md), embedding instructions and isolation checks |
+| [2D engine](engines/2d/ARCHITECTURE.md) | Python environment, ordered canvas operations, sampling, pixel output and drawing reports |
+| [3D engine](engines/3d/ARCHITECTURE.md) | Blender, geometry, model exports, sessions, scenes, viewer service, browser bundle and capture contracts |
+| Host | Trusted recipes and their dependencies, art direction, explicit output paths and publication |
 
-1. The [launcher](scripts/blender.ps1) checks the pinned executable.
-   [Bootstrap](scripts/run.py) starts the script in an empty Blender scene
-   with this checkout's Python package first on the import path. Running
-   a recipe gives its code local file access.
-2. [Recipe commands](scripts/cli.py) construct the model once. Inspection
-   produces diagnostics, export adds a GLB and preview renders a sheet and
-   four views with an optional GLB. Consumers check the result and the
-   current report's artifact names before reading files in a reused directory.
-3. A [session build](scripts/sessions/ARCHITECTURE.md#publication) wraps the
-   combined preview and GLB command. The workspace publishes the revision
-   only after verification. During a build or after a failure, readers can
-   still use the previous committed model.
+Each engine owns its `agentart` package. The two source roots belong to
+different Python processes. Never put both on one import path. Keep
+renderer dependencies, caches, build settings and tests local to the
+owning engine. An engine must not import or launch the other engine,
+probe its installation or write to its workspace.
 
-## From published files to a review
+## Contracts
 
-`view` starts or finds a local [viewer service](scripts/viewer/ARCHITECTURE.md).
-It serves either a fixed model or a live session or scene. The browser
-loads a complete replacement before switching what it displays. The
-[viewer contract](scripts/viewer/PROTOCOL.md) defines the boundary between
-authored files, HTTP resources and exported edits.
+The common probe is `<engine> doctor -Json`. Check the exit status and
+`ok`. On success, `engine` identifies the selected engine and `agentart`
+provides `repository`, `engine_root`, `entry` and `skill` as absolute paths.
+Consult the selected engine for runtime details and other commands.
 
-The [dining example](examples/dining/build.ps1) illustrates a second
-boundary. Its build copies the layout beside the exported models. A patch
-applied to that copy affects the live view until the next build. To keep
-the edit, change the [source layout](examples/dining/dining.scene.json).
+Each engine defines its own recipe result, report schema, validation
+and review workflow. A filename such as `Report.json` has meaning only
+within its owner's output directory. Choose distinct output directories
+when overriding the defaults. A host combining the results runs each
+engine separately and passes explicitly published files between steps.
+Avoid sharing live objects or mutating another engine's stored revisions.
 
-`scene capture` resolves the on-disk layout once and runs the browser
-renderer through Node.js in a private headless page. `scene compare`
-works offline from two capture directories. Both paths can run independently
-of an open tab, a Blender installation or the original model recipes.
-
-See [setup](DEVELOPMENT.md), [verification](TESTING.md) and the
-[design index](docs/design/README.md) for the surrounding workflows.
+[Isolation checks](TESTING.md#isolation) run embedded copies with one
+engine removed. Changes confined to one engine should pass its own suite
+without the other engine's runtime or dependencies.

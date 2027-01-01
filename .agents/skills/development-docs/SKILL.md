@@ -14,13 +14,13 @@ decision. Keep one full explanation and link to it where a reader needs it.
 | Reader needs to know | Maintain it in |
 | --- | --- |
 | What works today and where to start | [Repository overview](../../../README.md) |
-| Why a creator would choose a model, session or scene | [Design topics](../../../docs/design/README.md) |
-| What the creator can observe across several steps | [Design flows](../../../docs/design/FLOWS.md), linking to the decisions they exercise |
-| How to perform a task with the CLI or browser | [Task guides](../../../docs/guides/README.md) |
-| Which Python operation to call, what it consumes and what a build reports | [Python API](../../../API.md), with a working example or caller |
+| Why a creator would choose a model, session or scene | [3D design topics](../../../engines/3d/docs/design/README.md) |
+| What the creator can observe across several steps | [3D design flows](../../../engines/3d/docs/design/FLOWS.md), linking to the decisions they exercise |
+| How to perform a task with the CLI or browser | [2D drawing workflow](../../../engines/2d/README.md) or [3D task guides](../../../engines/3d/docs/guides/README.md) |
+| Which Python operation to call, what it consumes and what a build reports | [2D API](../../../engines/2d/API.md) or [3D API](../../../engines/3d/API.md), with a working example or caller |
 | Which component owns state and when other components can read it | [Architecture](../../../ARCHITECTURE.md) for shared behavior, the nearest module architecture for local decisions |
-| What a scene author, CLI and browser must agree on | [Viewer contracts](../../../scripts/viewer/PROTOCOL.md) |
-| How to embed, build or check a change | [Setup](../../../DEVELOPMENT.md), [viewer development](../../../viewer/DEVELOPMENT.md) and [test scenarios](../../../TESTING.md) |
+| What a scene author, CLI and browser must agree on | [Viewer contracts](../../../engines/3d/scripts/viewer/PROTOCOL.md) |
+| How to embed, build or check a change | [Setup](../../../DEVELOPMENT.md), [viewer development](../../../engines/3d/viewer/DEVELOPMENT.md) and [test scenarios](../../../TESTING.md) |
 | How an agent protects work, reviews output and delivers it | [Creative skill](../agent-art/SKILL.md) and its task references |
 
 Describe design intent separately from current behavior. Mark unresolved
@@ -29,9 +29,9 @@ A test result requires evidence from a run.
 
 For example, a change to layout edits can affect what survives a reload,
 which fields a patch carries and what happens to a stale patch. Check the
-[scene design](../../../docs/design/SCENES.md), [editing instructions](../../../docs/guides/SCENES.md#edit-a-layout),
-[patch contract](../../../scripts/viewer/PROTOCOL.md#layout-patch) and
-[existing checks](../../../tests/test_viewer.ps1). Update only the decisions
+[scene design](../../../engines/3d/docs/design/SCENES.md), [editing instructions](../../../engines/3d/docs/guides/SCENES.md#edit-a-layout),
+[patch contract](../../../engines/3d/scripts/viewer/PROTOCOL.md#layout-patch) and
+[existing checks](../../../engines/3d/tests/test_viewer.ps1). Update only the decisions
 and directions that changed.
 
 ## Architecture handoffs
@@ -59,6 +59,6 @@ handoff. Remove it when complete or explicitly cancelled.
 - Walk the changed task from the [homepage](../../../README.md) and
   [project guidance](../../../AGENTS.md). Keep links in the embedded
   creative skill inside its directory. For checkout documentation, use a path under
-  `agentart.repository` from `doctor -Json`.
+  `agentart.repository` or `agentart.engine_root` from the selected engine's `doctor -Json`.
 - Record the checks performed and what remains unverified in the change
   summary. Keep temporary review notes out of permanent guides.
