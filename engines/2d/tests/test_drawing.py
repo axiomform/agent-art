@@ -1,6 +1,7 @@
 """Pixel checks and end-to-end invocation of the local 2D CLI."""
 
 import json
+import math
 from pathlib import Path
 import subprocess
 import sys
@@ -17,6 +18,19 @@ from agentart.drawing import Canvas
 from agentart.rendering import render
 
 
+def crystal_interior(size):
+    # The crystal's four main corners in image coordinates. Keep pixel centers
+    # more than one output pixel inside all four oriented half-planes.
+    corners = [(22, 55), (56, 93), (78, 45), (42, 7)]
+    outline = [(x * size / 100, (100 - y) * size / 100) for x, y in corners]
+    edges = [(x, y, u - x, v - y) for (x, y), (u, v) in zip(outline, outline[1:] + outline[:1])]
+    for row in range(size):
+        for col in range(size):
+            if all(dx * (row + .5 - y) - dy * (col + .5 - x) > math.hypot(dx, dy)
+                   for x, y, dx, dy in edges):
+                yield col, row
+
+
 class DrawingTest(unittest.TestCase):
     def test_origin_paint_order_and_alpha(self):
         canvas = Canvas(size=10)
@@ -29,6 +43,12 @@ class DrawingTest(unittest.TestCase):
         self.assertEqual(image.getpixel((65, 70)), (255, 0, 0, 128))
 
     def test_invalid_geometry(self):
+        with self.assertRaises(ValueError):
+            Canvas(size=0)
+        with self.assertRaises(ValueError):
+            Canvas().disc((0, 0), -1, fill="#FFFFFF")
+        with self.assertRaises(ValueError):
+            Canvas().disc((0, float("inf")), 1, fill="#FFFFFF")
         with self.assertRaises(ValueError):
             Canvas().polygon([(0, 0), (1, 1)], fill="#123456")
         with self.assertRaises(ValueError):
@@ -60,12 +80,21 @@ class DrawingTest(unittest.TestCase):
                 self.assertEqual(image.mode, "RGBA")
                 self.assertEqual(image.size, (43, 43))
                 self.assertEqual(image.getpixel((0, 0))[3], 0)
-                self.assertEqual(image.getpixel((21, 21))[3], 255)
+                interior = list(crystal_interior(43))
+                self.assertEqual(len(interior), 374)
+                self.assertEqual([p for p in interior if image.getpixel(p)[3] != 255], [])
+                review = Image.new("RGBA", image.size, "#10223C")
+                review.alpha_composite(image)
             with Image.open(preview["preview"]) as image:
-                self.assertEqual(image.getpixel((0, 0)), (16, 34, 60))
-            report = json.loads(Path(preview["report"]).read_bytes())
-            self.assertEqual(report["size"], 43)
-            self.assertEqual(report["artifacts"]["drawing"], "Drawing.png")
+                self.assertEqual(image.mode, "RGB")
+                self.assertEqual(image.size, (43, 43))
+                self.assertEqual(image.tobytes(), review.convert("RGB").tobytes())
+            for result, files in [(preview, {"drawing": "Drawing.png", "preview": "Preview.png"}),
+                                  (exported, {"drawing": "Drawing.png"})]:
+                self.assertEqual(json.loads(Path(result["report"]).read_bytes()), {
+                    "engine": "2d", "schema_version": 1, "name": "crystal", "entry": "build",
+                    "canvas_size": 100, "shape_count": 16, "size": 43, "artifacts": files,
+                })
 
     def test_recipe_entry_and_diagnostics(self):
         with TemporaryDirectory() as temp:
@@ -74,6 +103,7 @@ class DrawingTest(unittest.TestCase):
                 "from agentart.drawing import Canvas\n"
                 "print('recipe output')\n"
                 "def build(): return 1\n"
+                "def empty(): return Canvas()\n"
                 "def badge():\n"
                 "    c = Canvas()\n"
                 "    c.disc((50,50), 40, fill='#ABCDE0')\n"
@@ -82,10 +112,14 @@ class DrawingTest(unittest.TestCase):
             args = ["export", source, "-OutputDirectory", Path(temp) / "out"]
             result = self.cli(*args, "-Entry", "badge")
             report = Path(result["artifacts"]["report"])
-            before = report.read_bytes()
-            self.assertEqual(json.loads(before)["entry"], "badge")
+            drawing = Path(result["artifacts"]["drawing"])
+            before = report.read_bytes(), drawing.read_bytes()
+            self.assertEqual(json.loads(before[0])["entry"], "badge")
             self.assertIn("Expected Canvas", self.cli(*args, success=False)["error"])
-            self.assertEqual(report.read_bytes(), before)
+            empty = self.cli(*args, "-Entry", "empty", success=False)
+            self.assertEqual(empty["code"], "drawing_failed")
+            self.assertIn("fully transparent", empty["error"])
+            self.assertEqual((report.read_bytes(), drawing.read_bytes()), before)
             self.assertEqual(self.cli(*args, "-PythonPath", "unused", success=False)["code"], "invalid_argument")
 
 

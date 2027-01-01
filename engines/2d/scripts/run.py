@@ -17,19 +17,42 @@ sys.path.insert(0, str(ENGINE / "src"))
 
 
 def probe():
-    import PIL
-    from agentart.drawing import Canvas
-    from agentart.rendering import render
+    from importlib.metadata import PackageNotFoundError, version
+    import sysconfig
 
-    if not (ENGINE / "requirements.lock").read_text().startswith(f"Pillow=={PIL.__version__} "):
-        raise RuntimeError("Unexpected Pillow version. Run 2d setup.")
-    sample = Canvas()
-    sample.disc((50, 50), 30, fill="#59DAFF")
+    if (sys.implementation.name != "cpython" or sys.version_info[:2] != (3, 13)
+            or sysconfig.get_platform() != "win-amd64"):
+        raise RuntimeError("Expected CPython 3.13 for Windows x64. Run 2d setup.")
+    dependencies = {}
+    for line in (ENGINE / "requirements.lock").read_text(encoding="utf-8").splitlines():
+        name, expected = line.split()[0].split("==")
+        try:
+            installed = version(name)
+        except PackageNotFoundError as exc:
+            raise RuntimeError(f"Missing {name}. Run 2d setup.") from exc
+        if installed != expected:
+            raise RuntimeError(f"Expected {name} {expected}, found {installed}. Run 2d setup.")
+        dependencies[name.lower()] = installed
+
+    from PIL import Image
+    from agentart.drawing import Canvas
+    from agentart.rendering import PIXEL_FORMAT, SAMPLING, render
+
+    sample = Canvas(size=16)
+    sample.polygon([(0, 8), (16, 8), (16, 16), (0, 16)], fill="#0000FF")
+    sample.disc((8, 8), 4, fill="#C0402080")
     image = render(sample, 16)
-    image.save(BytesIO(), format="PNG")
-    if image.getpixel((8, 8)) != (89, 218, 255, 255) or image.getpixel((0, 0))[3]:
-        raise RuntimeError("Incorrect 2D probe pixels")
-    return dict(python=dict(path=sys.executable, version=sys.version.split()[0]), pillow=PIL.__version__)
+    encoded = BytesIO()
+    image.save(encoded, format="PNG")
+    # Check orientation, source-over and straight alpha after the surface is gone.
+    expected_pixels = {(0, 0): (0, 0, 255, 255), (0, 15): (0, 0, 0, 0),
+                       (8, 6): (96, 32, 143, 255), (8, 10): (192, 64, 32, 128)}
+    with Image.open(encoded) as decoded:
+        if decoded.mode != "RGBA" or any(decoded.getpixel(p) != rgba for p, rgba in expected_pixels.items()):
+            raise RuntimeError("Incorrect 2D probe pixels")
+    return dict(python=dict(path=sys.executable, version=sys.version.split()[0]),
+                pillow=dependencies["pillow"], dependencies=dependencies,
+                renderer=dict(backend="skia", device="cpu", sampling=SAMPLING, pixel_format=PIXEL_FORMAT))
 
 
 def build(args):
@@ -101,7 +124,8 @@ def main():
     elif "artifacts" in result:
         print(*result["artifacts"].values(), sep="\n")
     else:
-        print(f"Verified 2D with Python {result['python']['version']} and Pillow {result['pillow']}.")
+        print(f"Verified 2D with Python {result['python']['version']}, "
+              f"Skia {result['dependencies']['skia-python']} and Pillow {result['pillow']}.")
     return 0 if result["ok"] else 1
 
 

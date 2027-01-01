@@ -7,7 +7,7 @@ are needed.
 
 | Engine | Setup from the checkout root | Runtime selection |
 | --- | --- | --- |
-| 2D | `./scripts/agent-art.ps1 2d setup` | [CPython, virtual environment and locked wheel](engines/2d/DEVELOPMENT.md) |
+| 2D | `./scripts/agent-art.ps1 2d setup` | [CPython, virtual environment and locked wheels](engines/2d/DEVELOPMENT.md) |
 | 3D | `./scripts/agent-art.ps1 3d setup` | [Pinned Blender or explicit executable](engines/3d/DEVELOPMENT.md) |
 
 For scripts that select an engine by name, `./scripts/setup.ps1 -Engine 2d`

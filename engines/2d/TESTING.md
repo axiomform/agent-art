@@ -6,11 +6,23 @@ After [setup](DEVELOPMENT.md), run from the agent-art root.
 ./scripts/verify.ps1 -Engine 2d
 ```
 
-The [suite](scripts/verify.ps1) probes the selected Python environment
-and runs [drawing and CLI tests](tests/test_drawing.py). Check paint order,
-the upward Y axis, RGBA composition, invalid inputs, recipe entry points,
-failure diagnostics and identical transparent output for a 43-pixel
-preview and export. Recipe logging must leave JSON output readable.
+The [suite](scripts/verify.ps1) runs `doctor` in the selected Python
+environment and checks three boundaries.
+
+- [Rendering](tests/test_rendering.py) checks one-pixel bars at odd and
+  even sizes, fractional placement, clipping, even-odd fill and low-alpha
+  colors after PNG encoding. Adjoining translucent faces must keep their
+  original opacity along a shared edge. Overlapping faces must blend.
+- [Recipes and CLI](tests/test_drawing.py) check paint order, the upward Y
+  axis, entry points, invalid inputs, failure diagnostics and report
+  contents. Recipe logging must leave JSON output readable. For the
+  43-pixel crystal, preview and export must produce identical
+  `Drawing.png` bytes. All 374 pixel centers more than one pixel inside
+  the main outline must remain fully opaque.
+- [Setup](tests/test_setup.ps1) installs offline in a disposable embedded
+  copy without the 3D engine. It tests repair of missing and damaged
+  wheels, dependency version diagnostics, interpreter selection, preview
+  and export.
 
 For rendering changes, [try the crystal](README.md) at both sizes.
 Inspect the transparent PNG on light and dark surfaces. Keep the small

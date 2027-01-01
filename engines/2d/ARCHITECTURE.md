@@ -11,18 +11,40 @@ starts a fresh interpreter in isolated mode with bytecode writes disabled.
    Python import path and the recipe directory second. It executes the
    trusted module and calls the selected zero-argument function once.
    Recipes have the same file access as the user.
-2. A [Canvas](src/agentart/drawing.py) records geometry and RGBA colors
-   in paint order. It owns the square design space. It has no knowledge
-   of output paths, review backgrounds or the pixel resolution.
+2. A [Canvas](src/agentart/drawing.py) records geometry and straight-alpha
+   sRGB colors in paint order. It owns the square design space and stays
+   independent of the rendering libraries, output size and file paths.
 3. The [renderer](src/agentart/rendering.py) maps the upward Y axis to
-   image rows, composites translucent shapes and reduces the sampled
-   image to the requested size. The resulting straight-alpha image is
-   the basis for both preview and export.
+   image rows once, preserving fractional coordinates. Skia clips and
+   paints the shapes in order on one transparent CPU surface using
+   source-over compositing. The surface stores premultiplied sRGB colors
+   in RGBA F16 to preserve color precision at low alpha.
+4. [Pixel conversion](src/agentart/_pixels.py) uses NumPy to average
+   each 4×4 block of premultiplied samples before converting the result
+   to straight-alpha RGBA8. It processes strips of rows to limit memory
+   for float32 sums. Pillow receives an independent image that remains
+   valid after the Skia surface and its buffer are released.
+
+## Edge coverage
+
+Skia antialiases discs and isolated polygons so fine details can contribute
+even when they fall between sample centers. Independently antialiasing two
+adjoining polygons can leave a translucent seam. When two polygons share
+an edge in either direction, the renderer disables Skia antialiasing for
+both polygons and lets the 4×4 average smooth their edges. Overlapping
+bounding boxes alone do not establish a shared edge.
+
+At a T-junction, a long edge on one side meets shorter segments on the
+other. Skia can round their slopes differently. The renderer splits the
+long edge at the adjoining vertices in the temporary path so both sides
+use the same segments. The recipe's geometry and paint order stay intact.
 
 ## Publication
 
-The runner rejects a fully transparent drawing. It stages the transparent
-PNG and any review image in a temporary directory under the destination.
+The runner rejects a fully transparent drawing. Pillow encodes the same
+transparent image for preview and export. For preview, Pillow also
+composites that image onto a separate background. The runner stages
+the PNGs in a temporary directory under the destination.
 It replaces each output individually, then publishes the
 [report](API.md#preview-and-export) last. Check the command result before
 using its files. Only the current report lists the images for that run.

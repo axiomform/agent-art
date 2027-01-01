@@ -1,1 +1,4 @@
 Pillow==12.3.0 --hash=sha256:1cca606cd25738df4ed873d5ad46bbdb3d83b5cbca291f6b4ff13a4df6b0bbe8
+skia-python==144.1 --hash=sha256:05bffa9f394425ff42830cb6b253ae49cd3c61beeebe614e0088d9687758c257
+numpy==2.6.0 --hash=sha256:7fb5108428ca11eee17d8323ffaa75a9e3b27dcf5a24d59195eaecbbc7a7a6a3
+pybind11==3.1.0 --hash=sha256:b8488090f8acffbcb6b5d6a85571a6827a0a2981ffb75e5a0b27b87c4a6b7dd0

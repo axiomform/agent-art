@@ -24,14 +24,19 @@ def build():
 | --- | --- |
 | `Canvas(size=100)` | Start a transparent square with positive side length in design units. The origin is at the bottom left. X points right and Y points up. |
 | `canvas.disc((x, y), radius, fill=...)` | Fill a circle with a positive radius in design units. |
-| `canvas.polygon(points, fill=...)` | Fill a closed outline in point order. Pass at least three coordinate pairs. The final edge is implicit. |
+| `canvas.polygon(points, fill=...)` | Pass at least three coordinate pairs in outline order. The final edge is implicit. Self-intersecting outlines use the even-odd fill rule. |
 
-Use finite numbers for coordinates and lengths. Fill accepts hex strings
-`#RRGGBB` and `#RRGGBBAA`. Alpha ranges from `00` (transparent) to `FF`
-(opaque). Later shapes paint over earlier ones. The [renderer](src/agentart/rendering.py)
-clips to the square, samples at four times the requested width and height
-and averages those samples into the final pixels. Tiny details can disappear
-at smaller sizes. A fully transparent result fails the build.
+Use finite numbers for coordinates and lengths. Fractional positions are
+valid. For `fill`, pass an sRGB color as `#RRGGBB` or `#RRGGBBAA`. Use
+the full RGB values even for translucent colors. Alpha ranges from `00`
+(transparent) to `FF` (opaque) and defaults to `FF`.
+
+Later shapes paint over earlier ones. Use matching endpoints for
+translucent facets that meet along an edge. Their opacity increases
+wherever they overlap. The [renderer](ARCHITECTURE.md#from-a-recipe-to-pixels)
+clips to the square and averages a 4×4 grid of samples for each output
+pixel. Tiny details can disappear at smaller sizes. A fully transparent
+result fails the build.
 
 ## Preview and export
 
@@ -49,10 +54,13 @@ to 1024, default 256. Without `-OutputDirectory`, results go under
 recipe filename without its extension, with `-<entry>` appended for a
 non-default entry.
 
-Both commands produce a straight-alpha RGBA **Drawing.png** and a
-**Report.json**. Preview adds **Preview.png**, a same-size RGB image
-over dark blue. The version 1 report identifies the engine, name, entry,
-canvas size in design units, pixel size, shape count and relative paths
+Both commands produce a straight-alpha RGBA8 **Drawing.png** and a
+**Report.json**. For the same drawing at the same size, preview and export
+write identical **Drawing.png** bytes. Preview adds **Preview.png**, a
+same-size RGB image over dark blue (`#10223C`).
+
+The version 1 report identifies the engine, name, entry, canvas size
+in design units, pixel size, shape count and relative paths
 for the current images. Files from earlier runs can remain in a reused
 directory. Check the exit status and the current result before reading
 outputs. With `-Json`, successful commands return `ok` and absolute file

@@ -16,8 +16,9 @@ the engine being tested. Use disposable outputs and sessions.
 ## Isolation
 
 The engine setup tests create disposable embedded copies using the root
-scripts and skill. The [2D copy](engines/2d/tests/test_setup.ps1) installs from a cached wheel,
-checks the selected interpreter and compares preview and export pixels.
+scripts and skill. The [2D copy](engines/2d/tests/test_setup.ps1) installs
+from cached wheels, checks the selected interpreter and compares the
+transparent PNG bytes from preview and export.
 The [3D copy](engines/3d/tests/test_setup.ps1) configures the selected
 Blender executable, builds a model and starts its own viewer. Neither
 copy has the other engine's source tree or build directory. Both default
