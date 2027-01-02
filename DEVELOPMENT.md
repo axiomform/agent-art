@@ -28,17 +28,39 @@ copy and select its CLI by path.
 
 ```powershell
 git submodule update --init -- Tools/agent-art
-$aa = (Resolve-Path -LiteralPath ./Tools/agent-art/scripts/agent-art.ps1).Path
-& $aa 2d setup
-& $aa 2d doctor -Json
+$aa = (Resolve-Path -LiteralPath ./Tools/agent-art/scripts/agent-art.ps1 -ErrorAction Stop).Path
 ```
 
-For a 3D project use `& $aa 3d setup` and `& $aa 3d doctor -Json`.
-Direct the project's agents to `Tools/agent-art/.agents/skills/agent-art/SKILL.md`.
-Use the CLI and skill from the same checkout. Each doctor response locates
-the matching API under `agentart.engine_root`. Run checkout examples after
-changing to `./Tools/agent-art`. Resolve host inputs and outputs relative
-to the host script when calling the tool from another working directory.
+| Host task | Setup | Check |
+| --- | --- | --- |
+| Draw PNGs | `& $aa 2d setup` | `& $aa 2d doctor -Json` |
+| Build models | `& $aa 3d setup` | `& $aa 3d doctor -Json` |
+
+Check the exit code, `ok` and `engine`. Each doctor response locates the
+selected API and examples under `agentart.engine_root`. To run the README
+commands verbatim, change to `./Tools/agent-art` first. From a host script,
+resolve the checkout, inputs and outputs relative to the script's location.
+
+### Direct host agents to the embedded skill
+
+Add a short pointer to the host's `AGENTS.md`. Adapt both paths if the
+checkout lives elsewhere. For example, a host using `Tools/agent-art` can use
+the following instructions.
+
+```markdown
+For 2D drawings, 3D models or scene review, read
+`Tools/agent-art/.agents/skills/agent-art/SKILL.md` and use
+`Tools/agent-art/scripts/agent-art.ps1` from the same checkout.
+If these files are missing, initialize the submodule pinned by this project.
+For changes to project assets, edit the inputs our build reads and
+verify the regenerated output. Keep experiments separate from published assets.
+```
+
+Point to the project's art guidance, source directories, scratch location,
+build targets and publication rules alongside this pointer. The
+[host workflow](.agents/skills/agent-art/references/projects.md) explains
+how to use them. Check the [embedded workflow](TESTING.md#check-the-embedded-skill)
+with an asset the host actually builds.
 
 ## Update the embedded copy
 

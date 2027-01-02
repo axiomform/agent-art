@@ -7,9 +7,10 @@ and image. Ask if the intended piece remains ambiguous.
 
 ```powershell
 $state = & $aa 3d session status $s -Json | ConvertFrom-Json
-if (!$state.ok) { throw $state.error }
+if ($LASTEXITCODE -or !$state.ok) { throw $state.error }
 Get-Content -LiteralPath $state.brief,$state.source -Raw -Encoding utf8
 $history = & $aa 3d session history $s -Json | ConvertFrom-Json
+if ($LASTEXITCODE -or !$history.ok) { throw $history.error }
 ```
 
 - `current` is the draft's parent and usual framing reference. `latest` is the
@@ -30,12 +31,17 @@ $history = & $aa 3d session history $s -Json | ConvertFrom-Json
 
 ```powershell
 $saved = & $aa 3d session save $s -Revision $chosen -OutputDirectory $destination -Json | ConvertFrom-Json
-if (!$saved.ok) { throw $saved.error }
-& $aa 3d session status $saved.session_path -Json
+if ($LASTEXITCODE -or !$saved.ok) { throw $saved.error }
+$copy = & $aa 3d session status $saved.session_path -Json | ConvertFrom-Json
+if ($LASTEXITCODE -or !$copy.ok) { throw $copy.error }
+$copy.origin
+$copy.dependencies
 ```
 
 The new workspace starts at revision 1 with the selected version's settings,
 brief, source and artifacts. Its `origin` identifies the source version. Keep
 the original session for the complete history and the live viewer. Share the
 working session path for further edits alongside the saved artifact paths.
-See [project workflows](projects.md) for host-dependent recipes.
+For host-dependent recipes, include the import root and version needed to
+[rebuild the saved copy](projects.md#rebuild-a-saved-copy). Check the saved
+artifacts directly when no rebuild was requested.

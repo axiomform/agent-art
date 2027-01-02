@@ -3,39 +3,45 @@
 Use the [skill's CLI path](../../SKILL.md) as `$aa` in PowerShell 7.
 Run 3D commands with `& $aa 3d` followed by the command and arguments.
 
-If the embedded copy is missing, [check the project setup](troubleshooting.md).
-See [project conventions and task guides](projects.md) for
-recipes, scale, output locations and documentation in this checkout.
-Only run trusted recipes. Blender executes their Python code.
+For a host project, [identify the maintained inputs](../projects.md)
+before editing. See [3D project recipes and guides](projects.md) for
+host imports and documentation in this checkout. Blender executes the
+recipe's Python code. Only run trusted recipes and imports.
 
 ## Choose the workflow
 
 - **One asset** — use the [asset workflow](#create-or-revise-an-asset)
-  for parts that belong together, even if repeated within the mesh.
+  for parts that belong together, even if repeated within the mesh. To
+  preview a Python recipe once, use a [one-off build](projects.md#running-a-recipe).
 - **Multiple placements** — use a [scene](#create-or-revise-a-scene) for
   independently placed or reusable objects. Edit a node to move one chair,
   the shared model to reshape every chair, or a separate asset for one variant.
-- **Preview or review only** — go directly to [interactive preview](#interactive-preview)
+- **Existing output** — go directly to [interactive preview](#interactive-preview)
   for a GLB, successful GLB build, session or `*.scene.json`. For measurements,
   images or comparisons go to [review](#inspect-and-review). Reviewing existing
   artifacts needs no new session, rebuild, Blender or doctor run.
 
 ## Create or revise an asset
 
-For a new build environment run `$envInfo = & $aa 3d doctor -Json | ConvertFrom-Json`.
-Check `ok` and use `agentart.engine_root` to find this engine's `API.md`
-and `docs/guides/SESSIONS.md`. See [troubleshooting](troubleshooting.md)
-on failure.
+For a new build environment, check the [selected checkout](../projects.md#use-the-pinned-checkout)
+with `& $aa 3d doctor -Json`. See [troubleshooting](troubleshooting.md) on failure.
 
-For an existing design, [resume from disk](sessions.md). Keep its
-working session `$s` across turns. For a new design give it a brief and
-prefer a persistent `-Root` for ongoing work. This example uses temporary storage.
+- For a **project asset**, [edit and rebuild the maintained recipe](projects.md#revise-a-project-model).
+  A one-off preview or export needs no session.
+- For a **trial variant**, [start a session from the recipe](projects.md#try-a-variant)
+  and use the session steps below. Keep the host version intact during exploration.
+- For an **existing session**, [resume from disk](sessions.md) and keep its
+  working path `$s` across turns.
+- For a **new independent model**, start a session with a brief. Prefer a
+  persistent `-Root` for ongoing work. This example uses temporary storage.
 
 ```powershell
 $new = & $aa 3d session new Lantern -Brief 'Handheld, with a visible crystal' -Json | ConvertFrom-Json
 if ($LASTEXITCODE -or !$new.ok) { throw $new.error }
 $s = $new.session_path
 ```
+
+### Work in a session
 
 1. Edit the working `model.py` and `Brief.md` at the returned `source` and
    `brief` paths. Record decisions needed to continue later. See
@@ -103,7 +109,9 @@ $viewer.url
 
 ## Deliver and continue
 
-- **Model** — [save the selected revision](sessions.md) for delivery,
+- **Project model** — identify the maintained inputs, rebuild command and
+  verified output. Include the GLB and preview when requested.
+- **Session model** — [save the selected revision](sessions.md) for delivery,
   especially from temporary storage. Share the GLB, editable recipe, image,
   viewer link and original working session path. A saved copy starts at R1.
 - **Scene** — share the editable layout or generator, the runnable scene with

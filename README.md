@@ -41,6 +41,6 @@ Open the printed URL to inspect `Model.glb`. For a longer project, try
 
 | Task | Start here |
 | --- | --- |
-| Use agent-art from a host project | [Embed or update the checkout](DEVELOPMENT.md) and use its [creative skill](.agents/skills/agent-art/SKILL.md) |
+| Use agent-art from a host project | [Embed the checkout](DEVELOPMENT.md#embed-agent-art-in-a-project) and [direct host agents](DEVELOPMENT.md#direct-host-agents-to-the-embedded-skill) to its [creative skill](.agents/skills/agent-art/SKILL.md) |
 | Write a recipe | [2D API](engines/2d/API.md) or [3D API](engines/3d/API.md) |
 | Change an engine or the dispatcher | [Project guidance](AGENTS.md), [architecture](ARCHITECTURE.md) and [verification](TESTING.md) |

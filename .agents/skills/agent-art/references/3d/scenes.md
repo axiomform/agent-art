@@ -3,7 +3,7 @@
 ## Locate the source
 
 For existing work, identify the layout the viewer actually loads, the source
-that produces it and the assets each node uses. Check [project conventions](projects.md)
+that produces it and the assets each node uses. Check [project conventions](../projects.md)
 before changing an output directory. For example, `engines/3d/examples/dining/build.ps1`
 copies the layout from `engines/3d/examples/dining/` over `Build/3d/Dining/dining.scene.json`
 on every build. Keep durable edits in the source.

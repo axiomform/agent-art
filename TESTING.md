@@ -29,3 +29,17 @@ and separate output directories.
 When changing shared documentation, follow the
 [documentation review](.agents/skills/development-docs/SKILL.md#review-a-change).
 Check links, headings, example paths and command arguments in both routes.
+
+## Check the embedded skill
+
+Start at a disposable [host root](DEVELOPMENT.md#embed-agent-art-in-a-project)
+and follow the embedded [skill](.agents/skills/agent-art/SKILL.md) for the
+task under test. Use the host's working directory throughout.
+
+| Task | Observable result |
+| --- | --- |
+| Draw a bundled example with a different `crystal.py` in the host root | The 2D workflow renders the selected engine's example. |
+| Deliver a drawing with a sibling helper and a non-default entry | Rebuild the delivered copy in a separate directory with the recorded entry and size. Both transparent PNGs match. |
+| Revise a host model | The host build reproduces the edit from its maintained inputs. The one-off report locates the sheet and four views. |
+| Save and rebuild a model with host imports | The copy starts unbound at R1. Rebinding builds R2 in the copy with absolute paths to the sheet and four views. The original keeps its current and latest revisions. |
+| Capture a scene without a Blender build | Install missing capture dependencies in the embedded viewer. Verify the requested camera images and that the host's Node dependencies stayed untouched. |
